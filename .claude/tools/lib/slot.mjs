@@ -10,13 +10,17 @@
  *
  *   - glued to an identifier, a generic type: `Map<string, Item>`
  *   - a bare identifier, an HTML tag: `<div>`
+ *   - a custom element, one lowercase hyphenated word: `<my-widget>`
+ *   - a closing or self-closing tag: `</main>`, `<br/>`, `<br />`
+ *   - a tag with a quoted attribute: `<main id="content">`, `<img alt="">`
+ *   - a comparison, a space after `<`: `p95 < 200 ms and the error rate > 0`
  *   - an email address, as git writes an identity: `Name <someone@example.com>`
  *   - an autolink with a scheme: `<https://...>`, `<mailto:...>`
  *   - an HTML comment: `<!-- notes:start -->`
  */
 
 export const SLOT =
-  /(?<![A-Za-z0-9_])<(?!!--)(?![A-Za-z_][A-Za-z0-9_.]*>)(?![^<>\s]+@[^<>\s]+>)(?![A-Za-z][A-Za-z0-9+.-]*:[^<>\s]*>)[^<>\n]{3,120}>/g
+  /(?<![A-Za-z0-9_])<(?!!--)(?!\s)(?!\/[A-Za-z][\w.:-]*\s*>|[A-Za-z][\w.:-]*\s*\/>)(?![A-Za-z_][A-Za-z0-9_.]*>)(?![a-z][a-z0-9]*(?:-[a-z0-9]+)+>)(?![A-Za-z][\w.:-]*\s[^<>\n]*?[\w:-]=["'])(?![^<>\s]+@[^<>\s]+>)(?![A-Za-z][A-Za-z0-9+.-]*:[^<>\s]*>)[^<>\n]{3,120}>/g
 
 /**
  * An empty slot: `<>`, or a placeholder word in a slot's place (TBD, TBC, TODO,

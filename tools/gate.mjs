@@ -36,14 +36,16 @@ const lines = block
 if (lines.length === 0) fail(`the gate in ${source} is empty`)
 if (lines.some((l) => l.startsWith('<') && l.endsWith('>'))) fail(`the gate in ${source} is still a slot: fill it first`)
 
-// The block is written for a POSIX shell: Git's sh on Windows where git started us, cmd otherwise.
+// Lines run in sh, or in cmd.exe on Windows outside Git Bash, where sh-only syntax fails.
+// git sets MSYSTEM for the hooks it starts, so the pre-push hook always gets sh.
 const shell = process.platform !== 'win32' ? '/bin/sh' : process.env.MSYSTEM ? 'sh' : true
 
 for (const line of lines) {
   console.log(`gate: ${line}`)
-  const { status } = spawnSync(line, { shell, stdio: 'inherit' })
+  const { status, error } = spawnSync(line, { shell, stdio: 'inherit' })
   if (status !== 0) {
-    console.error(`gate: FAILED, exit ${status ?? 1}: ${line}`)
+    // A shell that cannot start leaves no exit code, only the error.
+    console.error(`gate: FAILED, ${error ? `the shell did not start (${error.message})` : `exit ${status ?? 1}`}: ${line}`)
     process.exit(status ?? 1)
   }
 }

@@ -125,7 +125,9 @@ let inherited = false
 if (hasGit) {
   try {
     const subjects = execFileSync('git', ['log', '--reverse', '--format=%s'], { cwd: root, encoding: 'utf8' })
-    inherited = STARTER_ROOT.test(subjects.split('\n')[0])
+    // A shallow clone holds only the tip, so the starter's root commit is not there to read.
+    const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: root, encoding: 'utf8' }).trim() === 'true'
+    inherited = STARTER_ROOT.test(subjects.split('\n')[0]) || (shallow && hasStarterDir)
   } catch {
     // A repository with no commits yet has no inherited history to remove.
   }
@@ -135,10 +137,12 @@ if (resetHistory && apply) {
   rmSync(join(root, '.git'), { recursive: true, force: true })
   hasGit = false
 }
+let initError = null
 if (!hasGit && apply) {
   try {
     execFileSync('git', ['init', '-q'], { cwd: root })
   } catch (error) {
+    initError = error
     console.error(`  git init failed: ${error.message}`)
   }
 }
@@ -162,11 +166,13 @@ const keptHooks = hooksPath
     ? `.git/hooks has its own (${ownHooks.join(', ')})`
     : ''
 const wireHooks = hasStarterDir && existsSync(join(root, PRE_PUSH)) && !keptHooks
+let hooksError = null
 if (wireHooks && apply) {
   try {
     execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { cwd: root })
     execFileSync('git', ['add', '--chmod=+x', '--', PRE_PUSH], { cwd: root })
   } catch (error) {
+    hooksError = error
     console.error(`  git hooks not wired: ${error.message}`)
   }
 }
@@ -213,6 +219,8 @@ const beforeCode = remaining.filter(([f]) => !LATER.has(f))
 const later = remaining.filter(([f]) => LATER.has(f))
 
 const verb = apply ? '' : ' (would be)'
+// The git lines report what git did, and a failed step says what to run by hand.
+const gitFailed = (error) => (error.code === 'ENOENT' ? 'git is not on PATH' : 'git failed, see above')
 console.log(`\n${apply ? 'DONE' : 'DRY RUN, nothing was changed'}\n`)
 console.log(`  project name      ${name}`)
 console.log(`  ${PLACEHOLDER} replaced in${verb}  ${touched.length} files`)
@@ -221,13 +229,15 @@ console.log(`  project templates ${fromTemplates.length ? `${fromTemplates.join(
 console.log(`  starter files     ${hasStarterDir ? `${starterOnly.join(', ')} deleted${verb}` : 'already gone'}`)
 console.log(
   `  git               ${
-    resetHistory
-      ? `starter history removed, fresh repository initialised${verb}`
-      : inherited
-        ? "WARNING: history starts with the starter's commits; left alone because _starter/ is gone"
-        : hasGit
-          ? 'already a repo'
-          : `initialised${verb}`
+    initError
+      ? `${resetHistory ? 'starter history removed, but ' : ''}NOT initialised (${gitFailed(initError)}): run git init`
+      : resetHistory
+        ? `starter history removed, fresh repository initialised${verb}`
+        : inherited
+          ? "WARNING: history starts with the starter's commits; left alone because _starter/ is gone"
+          : hasGit
+            ? 'already a repo'
+            : `initialised${verb}`
   }`,
 )
 console.log(
@@ -252,11 +262,13 @@ console.log(
 )
 console.log(
   `  git hooks         ${
-    wireHooks
-      ? `${PRE_PUSH} runs the gate before every push${verb}`
-      : keptHooks
-        ? `left as they are, ${keptHooks}: add node tools/gate.mjs to their pre-push hook`
-        : 'left as they are'
+    hooksError
+      ? `NOT wired (${gitFailed(hooksError)}): run git config core.hooksPath .githooks, then git add --chmod=+x ${PRE_PUSH}`
+      : wireHooks
+        ? `${PRE_PUSH} runs the gate before every push${verb}`
+        : keptHooks
+          ? `left as they are, ${keptHooks}: add node tools/gate.mjs to their pre-push hook`
+          : 'left as they are'
   }`,
 )
 

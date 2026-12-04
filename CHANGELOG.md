@@ -53,6 +53,26 @@ public import of 2026-10-05 is not published.
   owner edits that file.
 - The README no longer promises that from 1.0.0 only a major release changes
   how the checks behave: any release may, and its changelog entry says so.
+- `.claude/agents/silent-failure-hunter.md` never loaded: Claude Code loads
+  an agent only when its frontmatter has a `name`. The self-test now checks
+  that every agent has one, equal to its file name.
+- The slot check counted markup and comparisons a filled `AGENTS.md` may
+  hold: a custom element such as `<my-widget>`, a closing or self-closing
+  tag, a tag with a quoted attribute, and a comparison such as `p95 < 200
+  ms`. Such a file kept the gate red and the slot hook blocking code.
+- `tools/adopt.mjs` moved the slot hook by replacing its whole settings
+  entry, so the other hooks in that entry were lost; now only the hook
+  moves. Its refusal to adopt into the starter compared paths as text, so
+  the starter's folder spelled in another case got through.
+- `tools/bootstrap.mjs` reported a new repository and a wired pre-push hook
+  when git was not on PATH to make them; each git line now says what git
+  did, and what to run by hand when it failed. A shallow clone of the
+  starter kept the starter's commit and origin; it is now recognised.
+- `tools/gate.mjs` printed `exit 1` when its shell could not start, and hid
+  why; it now prints the error.
+- The self-test ran bootstrap's refusal case on its own root. bootstrap
+  refuses by folder name, so in a clone under another name that run deleted
+  the clone's history. It now runs on a copy.
 
 ## [0.8.2] - 2026-11-12
 

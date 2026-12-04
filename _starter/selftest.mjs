@@ -11,7 +11,7 @@
  */
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, cpSync, readdirSync, statSync, appendFileSync } from 'node:fs'
-import { join, relative, sep, dirname } from 'node:path'
+import { join, relative, sep, dirname, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -74,6 +74,8 @@ const treeHash = (dir) => {
 // so no call inherits it from the shell running this suite.
 const baseEnv = { ...process.env }
 delete baseEnv.CLAUDE_PROJECT_DIR
+// Only node's folder on PATH, as on a machine without git or sh; Windows may spell the key Path.
+const nodeOnly = { ...Object.fromEntries(Object.entries(baseEnv).filter(([k]) => k.toUpperCase() !== 'PATH')), PATH: dirname(process.execPath) }
 const runHook = ({ project, cwd = project, input, env = { CLAUDE_PROJECT_DIR: project } }) =>
   node(cwd, [join(project, '.claude/hooks/guard-slots.mjs')], {
     input: typeof input === 'string' ? input : JSON.stringify(input),
@@ -100,6 +102,16 @@ const slotCases = [
   ['Map<string, Item>', false],
   ['<div>', false],
   ['<slot>', false],
+  // markup and comparisons a filled AGENTS.md may hold; a slot that starts with a tag name or holds a setting still counts
+  ['</main>', false],
+  ['one line <br/> and the next', false],
+  ['<br />', false],
+  ['<my-widget>', false],
+  ['<main id="content">', false],
+  ['<img alt="">', false],
+  ['p95 < 200 ms and the error rate > 0', false],
+  ['<a link to the design, or none>', true],
+  ['<e.g. PORT=3000, or none>', true],
   // HTML comments, such as the block markers an installer appends to AGENTS.md
   ['<!-- notes:start -->', false],
   ['text <!-- a note --> more', false],
@@ -141,10 +153,10 @@ const wrapped = templateFiles.flatMap((f) =>
     .map(([, at]) => at),
 )
 check('no slot in any template wraps onto a second line', wrapped.length === 0, wrapped.join(' '))
-// A one-word placeholder reads as an HTML tag, so the slot check skips it: `Branches: <model>` once passed as filled.
+// A one-word placeholder reads as an HTML tag or a custom element, so the slot check skips it: `Branches: <model>` once passed as filled.
 const NOT_PLACEHOLDERS = ['AGENTS.md <slot>', 'docs/ARCHITECTURE.md <slug>', 'docs/TODO.md <epic>', 'docs/TODO.md <n>']
 const oneWord = templateFiles
-  .flatMap((f) => (read(join(root, f)).match(/(?<![A-Za-z0-9_])<[A-Za-z_][A-Za-z0-9_.]*>/g) ?? []).map((t) => `${f} ${t}`))
+  .flatMap((f) => (read(join(root, f)).match(/(?<![A-Za-z0-9_])<(?:[A-Za-z_][A-Za-z0-9_.]*|[a-z][a-z0-9]*(?:-[a-z0-9]+)+)>/g) ?? []).map((t) => `${f} ${t}`))
   .filter((t) => !NOT_PLACEHOLDERS.includes(t))
 check('every placeholder in the templates is one the slot check counts', oneWord.length === 0, oneWord.join('  '))
 // U+FEFF shows in no editor and no diff; code that needs one writes the escape.
@@ -173,7 +185,7 @@ const deadLinks = documents.flatMap((doc) =>
 )
 check('every relative link in the documents reaches a file and a heading that exist', deadLinks.length === 0, deadLinks.join('  '))
 
-section('docs-first hook (starter itself, AGENTS.md has slots)')
+section('slot hook (starter itself, AGENTS.md has slots)')
 check('application code is blocked (exit 2)', hook(root, 'src/app.ts') === 2)
 for (const f of ['AGENTS.md', 'CLAUDE.md', 'HANDOFF.md', 'DESIGN.md', 'LICENSE', '.gitattributes', 'docs/BRIEF.md', 'tools/adopt.mjs', 'tools/docs-drift.mjs', 'tools/gate.mjs', '.githooks/pre-push', '.claude/settings.json']) {
   check(`setup file allowed: ${f}`, hook(root, f) === 0)
@@ -206,6 +218,14 @@ check(
   hunterTools.length > 0 && hunterTools.every((t) => ['Read', 'Grep', 'Glob'].includes(t)),
   hunterLine ? hunterTools.join(', ') : 'no tools line',
 )
+// Claude Code loads an agent file only when its frontmatter names it.
+const agentsDir = join(root, '.claude', 'agents')
+const agentFiles = readdirSync(agentsDir).filter((f) => f.endsWith('.md'))
+const unnamed = agentFiles.filter((f) => {
+  const head = read(join(agentsDir, f)).match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? ''
+  return head.match(/^name: *(.+?) *\r?$/m)?.[1] !== f.slice(0, -'.md'.length)
+})
+check('every agent in .claude/agents/ has a name: equal to its file name, so Claude Code loads it', agentFiles.length > 0 && unnamed.length === 0, unnamed.join(' ') || 'no agent file')
 // Claude Code runs hook commands through bash, Git Bash on Windows.
 if (process.platform !== 'win32' || process.env.MSYSTEM) {
   const viaBash = spawnSync('bash', ['-c', settingsCommand], {
@@ -323,7 +343,10 @@ const freshRepo = (name) => {
   spawnSync('git', ['init', '-q'], { cwd: dir, ...isolatedGit })
   return dir
 }
-check('refuses to run inside the starter itself', node(root, ['tools/bootstrap.mjs', '--name', 'X', '--apply']).status === 1)
+// A copy, never the root: in a clone under any other name, --apply would dismantle the clone.
+const itself = join(mkdtempSync(join(tmp, 'itself-')), 'project-starter')
+cpSync(root, itself, { recursive: true })
+check('refuses to run inside the starter itself', node(itself, ['tools/bootstrap.mjs', '--name', 'X', '--apply']).status === 1)
 // A clone takes the repository's name, and CI checks out into a folder of that name.
 const clone = join(mkdtempSync(join(tmp, 'clone-')), 'agent-project-starter')
 cpSync(root, clone, { recursive: true })
@@ -369,6 +392,22 @@ check(
 const hooksPathOurs = freshRepo('demo-hooks-path-ours')
 git(hooksPathOurs, 'config', 'core.hooksPath', '.githooks')
 check('a core.hooksPath already at .githooks is wired, not reported as foreign', bootstrap(hooksPathOurs, '--name', 'Demo App', '--apply').stdout.includes('runs the gate before every push'))
+// Without git, the report once claimed a new repository and a wired hook.
+const noGitCase = 'git not on PATH: exit 0, and the report says git did not run and what to run by hand'
+if (spawnSync('git', ['--version'], { env: nodeOnly }).error?.code === 'ENOENT') {
+  const noGit = copyStarter('demo-no-git')
+  rmSync(join(noGit, '.git'), { recursive: true, force: true })
+  const noGitRun = spawnSync(process.execPath, ['tools/bootstrap.mjs', '--name', 'Demo App', '--apply'], { cwd: noGit, env: nodeOnly, encoding: 'utf8' })
+  check(
+    noGitCase,
+    noGitRun.status === 0 &&
+      /^ {2}git +NOT initialised \(git is not on PATH\): run git init$/m.test(noGitRun.stdout) &&
+      /^ {2}git hooks +NOT wired \(git is not on PATH\): run git config core\.hooksPath \.githooks, then git add --chmod=\+x \.githooks\/pre-push$/m.test(noGitRun.stdout),
+    noGitRun.stdout + noGitRun.stderr,
+  )
+} else {
+  skip(noGitCase, `git is in node's own folder, ${dirname(process.execPath)}, so no PATH hides it`)
+}
 // ARCHITECTURE.md and DEPLOYMENT.md say when they are written, and the report once said otherwise.
 const [, fillAndLater = ''] = out.stdout.split('Fill before application code')
 const [fillNow, fillLater = ''] = fillAndLater.split('Later, when the project reaches them')
@@ -447,6 +486,19 @@ check(
   out.stdout.includes('WARNING') && Number(git(later, 'rev-list', '--all', '--count').stdout.trim()) > 0,
 )
 check("a later run leaves LICENSE alone (by then it may be the project's own)", existsSync(join(later, 'LICENSE')))
+// A clone made with --depth 1 was once taken for a project's own repository, starter commit and origin kept.
+const shallowSource = copyStarter('shallow-source')
+git(shallowSource, 'add', '-A')
+git(shallowSource, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'tip', '--allow-empty')
+const shallow = join(tmp, 'demo-shallow')
+git(tmp, 'clone', '-q', '--depth', '1', pathToFileURL(shallowSource).href, shallow)
+const wasShallow = git(shallow, 'rev-parse', '--is-shallow-repository').stdout.trim() === 'true'
+out = bootstrap(shallow, '--name', 'Demo App', '--apply')
+check(
+  "a shallow clone of the starter loses the starter's commit and origin, as a full clone does",
+  wasShallow && git(shallow, 'rev-list', '--all', '--count').stdout.trim() === '0' && git(shallow, 'remote').stdout.trim() === '',
+  `shallow before: ${wasShallow}\n${out.stdout}${out.stderr}`,
+)
 
 section('new project lifecycle (the false green of 2026-09-23)')
 const agentsPath = join(committed, 'AGENTS.md')
@@ -484,6 +536,15 @@ const rules =
   '\n'
 
 check('refuses when the target is the starter', adopt(root, false).status === 1)
+// Where the file system ignores case, the same folder spelled in another case is still the starter.
+const caseCase = 'refuses the starter spelled in another case'
+const flipped = join(dirname(root), basename(root) === basename(root).toUpperCase() ? basename(root).toLowerCase() : basename(root).toUpperCase())
+if (flipped !== root && existsSync(flipped)) {
+  out = adopt(flipped, false)
+  check(caseCase, out.status === 1 && out.stderr.includes('The target is the starter itself'), out.stdout + out.stderr)
+} else {
+  skip(caseCase, 'the file system is case-sensitive, so that spelling is another folder')
+}
 check('refuses to run from outside the starter', node(tmp, [join(root, 'tools/adopt.mjs'), '--into', tmp]).status === 1)
 
 const team = makeRepo('team', { '.gitignore': IGNORE_PRIVATE, 'CLAUDE.md': rules, 'HANDOFF.md': '# HANDOFF\n' })
@@ -537,7 +598,22 @@ adopt(oldPath, true)
 const migrated = read(join(oldPath, '.claude/settings.json'))
 check(
   'hook at the old tools/hooks/ path: moved to exactly one current entry',
-  hookCommands(migrated).join() === HOOK_CMD,
+  hookCommands(migrated).join() === HOOK_CMD && JSON.parse(migrated ?? '{}').hooks?.PreToolUse?.length === 1,
+  migrated,
+)
+// Moving the guard once dropped every other hook in its entry.
+const sharedEntry = makeRepo('shared-hook-entry', {
+  '.gitignore': 'node_modules/\n',
+  'AGENTS.md': '# AGENTS.md\n\nrules\n',
+  '.claude/settings.json': JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Write|Edit', hooks: [{ type: 'command', command: 'node .claude/hooks/guard-slots.mjs' }, { type: 'command', command: 'node .claude/hooks/format.mjs' }] }] } }),
+})
+adopt(sharedEntry, true)
+const shared = read(join(sharedEntry, '.claude/settings.json'))
+check(
+  'an old guard sharing its entry: only the guard moves, the other hook keeps that entry and its matcher',
+  hookCommands(shared).join() === HOOK_CMD &&
+    (JSON.parse(shared ?? '{}').hooks?.PreToolUse ?? []).some((m) => m.matcher === 'Write|Edit' && (m.hooks ?? []).map((h) => h.command).join() === 'node .claude/hooks/format.mjs'),
+  shared,
 )
 
 const agentsOnly = { '.gitignore': 'x\n', 'AGENTS.md': '# AGENTS.md\n\nrules\n' }
@@ -824,12 +900,12 @@ check('setup done and only the two gates compared -> red: no document met code',
 section('the gate runs on this machine, and before every push')
 const gateDoc = (heading, ...lines) => `${heading}\n\n${'```'}bash\n${lines.join('\n')}\n${'```'}\n`
 const mark = (file) => `node -e "require('fs').writeFileSync('${file}','x')"`
-const gateRun = (name, files) => {
+const gateRun = (name, files, extra = {}) => {
   const dir = join(tmp, name)
   mkdirSync(join(dir, 'tools'), { recursive: true })
   cpSync(join(root, 'tools', 'gate.mjs'), join(dir, 'tools', 'gate.mjs'))
   for (const [p, body] of Object.entries(files)) writeFileSync(join(dir, p), body)
-  return { dir, run: node(dir, ['tools/gate.mjs']) }
+  return { dir, run: node(dir, ['tools/gate.mjs'], extra) }
 }
 let gr = gateRun('g-green', { 'AGENTS.md': gateDoc('### The gate: all green', mark('one'), mark('two')) })
 check('every line of the gate runs, and a green gate exits 0', gr.run.status === 0 && existsSync(join(gr.dir, 'one')) && existsSync(join(gr.dir, 'two')), gr.run.stderr)
@@ -843,6 +919,14 @@ gr = gateRun('g-slot', { 'AGENTS.md': read(join(root, 'AGENTS.md')) })
 check("the template's gate is still a slot: refused, exit 1", gr.run.status === 1 && gr.run.stderr.includes('still a slot'))
 gr = gateRun('g-none', { 'AGENTS.md': '# AGENTS.md\n\nno gate here\n' })
 check('no gate block: refused, exit 1', gr.run.status === 1)
+// A shell that cannot start leaves no exit code; the gate once reported "exit 1" and hid why.
+const noShellCase = 'a shell that cannot start: the gate says why, not only an exit code'
+if (process.platform === 'win32') {
+  gr = gateRun('g-no-shell', { 'AGENTS.md': gateDoc('### The gate: all green', 'node -e "process.exit(0)"') }, { env: { ...nodeOnly, MSYSTEM: 'MINGW64' } })
+  check(noShellCase, gr.run.status === 1 && gr.run.stderr.includes('spawnSync sh ENOENT'), gr.run.stderr)
+} else {
+  skip(noShellCase, 'outside Windows the gate runs /bin/sh, which no PATH can hide')
+}
 
 // A real push through the hook bootstrap wires, to a local bare remote.
 const pushing = copyStarter('demo-push')

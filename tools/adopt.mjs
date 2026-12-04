@@ -19,7 +19,7 @@
  * verbatim and the pointer takes its place: a paraphrased migration loses rules.
  * A CLAUDE.md or GEMINI.md pointer with no import line gets one; the rest is kept.
  *
- * The docs-first hook is wired only where AGENTS.md has no slots: in a project
+ * The slot hook is wired only where AGENTS.md has no slots: in a project
  * with code it would block the running work. An existing hook is never removed,
  * because a new project carries it through setup.
  *
@@ -33,7 +33,7 @@
  * The report says when no gate in the project runs agent-check.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, copyFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, copyFileSync, realpathSync } from 'node:fs'
 import { join, resolve, dirname, basename, relative, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { slotsOf } from '../.claude/tools/lib/slot.mjs'
@@ -63,7 +63,9 @@ if (!existsSync(join(starter, '_starter'))) {
 }
 const target = resolve(into)
 if (!existsSync(target) || !statSync(target).isDirectory()) fail(`Not a directory: ${target}`)
-if (target === starter) fail('The target is the starter itself.')
+// One folder has many spellings: another case on Windows and macOS, a link, a short name.
+const folder = (p) => (process.platform === 'win32' ? realpathSync.native(p).toLowerCase() : realpathSync.native(p))
+if (folder(target) === folder(starter)) fail('The target is the starter itself.')
 
 const OWNED = [
   '.claude/tools/agent-check.mjs',
@@ -101,7 +103,7 @@ const dirty = starterGit ? (gitIn(starter, ['status', '--porcelain', '--', ...SO
 if (dirty && !allowDirty) {
   fail(
     `Refused, nothing written. These starter files have uncommitted changes, and adopt copies what is\n` +
-      `on disk:\n\n${dirty.replace(/^/gm, '  ')}\n\nCommit them first. --allow-dirty is for testing adopt itself.`,
+      `on disk:\n\n${dirty.split('\n').map((l) => `  ${l.trim()}`).join('\n')}\n\nCommit them first. --allow-dirty is for testing adopt itself.`,
   )
 }
 const version = (() => {
@@ -359,8 +361,9 @@ try {
   note(settingsPath, `not valid JSON, left alone: ${error.message}`)
 }
 if (settings !== undefined) {
-  // Any entry that calls guard-slots is this hook, whatever its path or command.
-  const isGuard = (m) => (m.hooks ?? []).some((h) => String(h.command ?? '').includes('guard-slots.mjs'))
+  // Any hook that calls guard-slots is this hook, whatever its path or command.
+  const isGuardHook = (h) => String(h.command ?? '').includes('guard-slots.mjs')
+  const isGuard = (m) => (m.hooks ?? []).some(isGuardHook)
   // A new settings file starts from the starter's, minus the hook decided below.
   const base = settings ?? JSON.parse(read(starter, settingsPath))
   base.hooks ??= {}
@@ -372,8 +375,14 @@ if (settings !== undefined) {
   // Never remove the hook: a project with slots may be a new one in setup, where
   // blocking code is the point.
   if (existing.length && !current) {
+    // Only the guard leaves: its entry keeps its matcher and other hooks, and goes only when empty.
+    const rest = pre.flatMap((m) => {
+      if (!isGuard(m)) return [m]
+      const hooks = m.hooks.filter((h) => !isGuardHook(h))
+      return hooks.length ? [{ ...m, hooks }] : []
+    })
     base.hooks.PreToolUse = [
-      ...pre.filter((m) => !isGuard(m)),
+      ...rest,
       { matcher: 'Write|Edit|NotebookEdit', hooks: [{ type: 'command', command: HOOK }] },
     ]
     changed = true

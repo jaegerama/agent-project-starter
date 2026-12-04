@@ -1,4 +1,5 @@
 ---
+name: silent-failure-hunter
 description: Hunts swallowed errors, empty catch blocks, misleading fallbacks and lost error propagation. Distinguishes deliberate documented swallowing from accidental. Use before closing a story, and on any change to auth, money, webhook or background-job paths. It has no shell, so name the changed files or paste the diff.
 tools: Read, Grep, Glob
 ---

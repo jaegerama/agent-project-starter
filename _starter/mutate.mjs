@@ -25,7 +25,7 @@ if (!existsSync(join(root, '_starter', 'selftest.mjs')) || !specFile) {
 }
 const mutations = JSON.parse(readFileSync(specFile, 'utf8'))
 
-// The copy keeps the name project-starter, or the self-test's bootstrap refusal case would dismantle it.
+// A throwaway copy, so a mutation never touches the working tree.
 const copy = () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'mutate-')), 'project-starter')
   cpSync(root, dir, { recursive: true })

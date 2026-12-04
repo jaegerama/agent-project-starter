@@ -39,8 +39,7 @@ const CHECKS = [
   {
     name: 'no unfilled <> slots remain in AGENTS.md',
     run() {
-      // A slot left as a placeholder reads like a satisfied rule. This is the one
-      // check that can go red on day one, before any application code exists.
+      // A placeholder reads like a satisfied rule, so a new project is red here until setup fills it.
       const doc = read('AGENTS.md')
       if (!doc) return SKIP('no AGENTS.md yet')
 

@@ -10,10 +10,13 @@
  * claims, not wording, because a test on wording fails on a typo fix and
  * teaches everybody to ignore it.
  *
- * This file belongs to the project, and adopt never overwrites it; the agent
- * configuration checks live in .claude/tools/agent-check.mjs. A new check is an
- * entry in CHECKS that computes the truth from the source and asserts the
- * document says it, in under ten lines.
+ * This file belongs to the project. adopt adds it where it is missing and
+ * updates a copy still equal to one of the starter's own earlier versions,
+ * never one the project changed; in a private-agents repository it does
+ * neither. The agent configuration checks live in
+ * .claude/tools/agent-check.mjs. A new check is an entry in CHECKS that
+ * computes the truth from the source and asserts the document says it, in
+ * under ten lines.
  */
 
 import { readFileSync, existsSync } from 'node:fs'
@@ -76,7 +79,7 @@ const READERS = [
   // { run: './scripts/monitor', env: { SOURCE_URL: 'http://127.0.0.1:9' }, reports: /cannot reach/ },
 ]
 const READ_TIMEOUT_MS = 60_000
-// The shell tools/gate.mjs uses: the commands are written for a POSIX shell.
+// The shell tools/gate.mjs uses: sh, or cmd.exe on Windows outside Git Bash.
 const shell = process.platform !== 'win32' ? '/bin/sh' : process.env.MSYSTEM ? 'sh' : true
 // sh exits 126 or 127 when it cannot find or run the command. cmd.exe exits 1, as a failing
 // reader may, so there the sign is the line it prints for a name that cannot exist.

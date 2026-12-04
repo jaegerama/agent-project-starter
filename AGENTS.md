@@ -69,9 +69,10 @@ only job is the brief; everything else below is the agent's.
    section of `docs/PRD.md` when no personal data is kept and nothing is sold.
 7. **Adapt the example checks in `tools/docs-drift.mjs`** to this stack's
    manifest, so that at least one compares a document with code: once this
-   Setup section is gone, docs-drift fails until one does, and the
-   story-heading check does not count. A check on a file the walking skeleton
-   creates SKIPs until then. Leave the rest SKIP and say why in §4.1.
+   Setup section is gone, docs-drift fails until one does, and neither the
+   story-heading check nor the `READERS` check counts. A check on a file the
+   walking skeleton creates SKIPs until then. Leave the rest SKIP and say
+   why in §4.1.
 8. **Report** how many slots were filled, how many became questions, which
    sections were deleted, which skills §2.1 lists are not on disk, with how
    the owner installs each, and the output of `node .claude/tools/agent-check.mjs`.
@@ -393,6 +394,10 @@ This project's own CRITICAL shapes are added there, under its list, not here.
   versions.
 - Where a webhook or callback changes state, it checks an idempotency key
   before it does, so a retried delivery never applies twice.
+- An AI agent gets only the tools its task needs, whether it works on this
+  code or runs inside the application, and a tool outside that task is not
+  installed: text an agent reads can steer it, and it can misuse only the
+  tools it has.
 - <audit trail: which mutations write an audit row in the same transaction, and any lock on it; or "none">
 - <signed callbacks: raw-byte signature check, constant-time compare, replay window, or "none">
 
@@ -599,6 +604,7 @@ from it.
 | Secret files are not read | **Partial**: the Read tool and common shell readers are denied, even in `bypassPermissions` mode; an interpreter one-liner is not. The sandbox closes that, on macOS, Linux and WSL2 only | **Intention** |
 | No new dependency without approval | **Partial**: in the default permission mode, a command that is not allowlisted asks first. `bypassPermissions` and a direct edit of the manifest are not guarded | **Intention** |
 | Docs-first, scope containment, CHANGELOG first | **Intention** | **Intention** |
+| A failed read is reported as a failure (§6 Reliability) | **Mechanism for each reader listed** in `READERS` in `tools/docs-drift.mjs`: it runs against a source it cannot read. A reader left off the list is not checked | **Mechanism**: same gate, run by hand |
 | The interface rules in §6 | **Intention**: no check runs them | **Intention** |
 | Agent files match the current starter | **Mechanism only when** `node tools/adopt.mjs` is re-run from a clone of the starter, which records the release in `.claude/starter-version`; otherwise they drift silently | same |
 

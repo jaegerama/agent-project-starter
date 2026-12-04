@@ -4,7 +4,7 @@ The template for projects is `_starter/templates/HANDOFF.md`. This file is the
 starter's own state. It lives in `_starter/`, so bootstrap deletes it from
 every copy along with the rest of the starter's documentation.
 
-Status per 2026-11-12.
+Status per 2026-12-04.
 
 ---
 
@@ -15,10 +15,9 @@ Status per 2026-11-12.
    one piece of work on that release, committed with its gate green
    (agent-check included), and no session recorded the hook, agent-check,
    docs-drift or adopt blocking or passing wrongly. Checked at the dry run of
-   the release after it. It counts from 0.8.0, released 2026-10-08: 0.7.0
-   had a HIGH finding, bootstrap turned off the hooks a repository already
-   ran, and 0.5.0 had one as well, a private-agents project got no
-   `CONTRIBUTING.md`.
+   the release after it. It counts from 0.9.0: the review before that
+   release found HIGH findings that 0.8.0 to 0.8.2 shipped with (recorded
+   under Done), as 0.7.0 and 0.5.0 had before them.
 
 ## Done
 
@@ -292,6 +291,44 @@ Status per 2026-11-12.
   two pointer files, the WIP rule `docs/TODO.md` keeps for readers without
   `AGENTS.md`, the hunter's own list, and documents bootstrap deletes from a
   project. Windows 11, Node 24.13.1: 210 passed, 0 failed.
+- 2026-11-12: release 0.8.2, tagged `v0.8.2`: a patch, because the commits
+  since 0.8.1 are template documents and rules with no feature or fix of
+  their own. CI run 43221455432 on the release commit: 4 of 4 jobs green. The
+  tag's push ran the release workflow (run 43221740272), which published
+  GitHub Release v0.8.2, marked latest.
+- 2026-11-12: adopt brought every project that uses the starter to 0.8.2, dry
+  run first. It changed only `.claude/starter-version` and named no kept seed
+  as changed since v0.8.1; agent-check passed 4 of 4 in each, a second dry
+  run found nothing left to change, and no project's git status changed.
+- 2026-11-12, G4 for 0.8.0, at this dry run: every project committed work on
+  it before 0.8.1 arrived, every project's gate runs agent-check (adopt names
+  none without), and no project's handoff or changelog records a starter tool
+  blocking or passing wrongly. Whether each gate was green on that work only
+  the projects' own hooks and CI saw; their sessions are asked to confirm it.
+- 2026-12-04: the owner's fifth template update, where it holds for any
+  project: docs-drift runs each reader a project lists in `READERS` against a
+  source it cannot read and fails unless the reader prints its failure line,
+  and §6 Security gives an AI agent only the tools its task needs. The
+  self-test now indents every line of a failure's detail, because a FAIL line
+  inside one read as a second failed case to `mutate.mjs`. 7 of 7 mutations
+  caught exactly, four of them run again after that fix. A review before the
+  release added three fixes: a timeout stops the reader's whole process tree,
+  since killing only the shell left the reader running and holding the
+  self-test's folder; a reader that could not start fails, though the
+  shell's own error line can match `reports`; and the check no longer counts
+  as a document compared with code. Windows 11, Node 24.13.1: 218 passed, 0
+  failed in Git Bash; 5 of 5 mutations of those fixes caught exactly. A run
+  there with MSYSTEM unset still ran sh: the MSYS2 runtime passes MSYSTEM to
+  every Windows program it starts. Run from PowerShell, cmd.exe exits 1 for
+  a command it cannot find, not 9009, so the check learns cmd.exe's own line
+  instead, and CI runs the self-test in PowerShell too.
+- 2026-12-04, G4 for 0.8.2: every project closed work on it, and no
+  project's records name a starter tool blocking or passing wrongly. G4
+  restarts all the same, because the review before 0.9.0 found HIGH findings
+  that 0.8.0 to 0.8.2 shipped with: the hunter agent never loaded, for want
+  of a `name` in its frontmatter; a self-test case could dismantle a clone
+  kept in a folder of another name; and `AGENTS.md` promised an adopted
+  project a pre-push gate that adopt never installs.
 
 ## Decisions taken
 
@@ -315,7 +352,8 @@ Status per 2026-11-12.
   4. the starter is agnostic: it names no project it is used in, assumes no
      language or stack, and holds no preference of its owner as a rule. The
      license and copyright notices are the owner's, and stay;
-  5. G1 to G4 in Next Immediate Steps are done.
+  5. G1 to G4 are done: G1 to G3 are recorded under Done, and G4 is in Next
+     Immediate Steps.
 - Releases and tags happen only when the owner asks, following the release
   steps in `_starter/README.md`; a pushed tag is never moved (2026-10-07).
 - From 1.0.0 a version protects the public API in `_starter/README.md`
@@ -366,6 +404,17 @@ Status per 2026-11-12.
   acceptance criteria and the gate, so it stays a document a project adds
   when someone else tests it; and a rule against synthetic test evidence,
   which item 9 of the Definition of Done already is.
+- The owner's fifth update of 2026-12-04 was applied where it holds for any
+  project. The failed-read check runs only the readers a project lists, since
+  no file name or code pattern finds one in every stack. It looks for the
+  failure line each reader declares, not for a non-zero exit, which a command
+  that never started gives too; exit 126, 127 or 9009, a shell's sign that
+  the command could not start, fails on its own. `node tools/docs-drift.mjs`
+  left the allow list because it now runs those commands through a shell,
+  the reason `node tools/gate.mjs` never joined it. Not applied: a mandatory
+  third-party skill in `_starter/operator-profile.md`, for the reasons the
+  fourth update's skill list was not, and an install line that has the agent
+  fetch the skill's repository and follow it.
 - In a private-agents project, `CONTRIBUTING.md` carries the gate and the
   commit rules only (2026-10-08): the gate and CI hold the mechanical part,
   and the security rules and the Definition of Done stay with the agents in

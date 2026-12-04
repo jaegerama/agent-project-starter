@@ -10,6 +10,27 @@ public import of 2026-10-05 is not published.
 
 ## [Unreleased]
 
+### Added
+
+- `tools/docs-drift.mjs` checks the readers a project lists in `READERS`:
+  each monitor or collector runs against a source it cannot read, and fails
+  the check unless it prints the failure line declared for it. A reader that
+  could not start fails as well, and so does one still running at the
+  timeout, which stops its whole process tree. With no reader listed the
+  check skips, so an empty list is never a pass. It compares no document
+  with code, so after setup it does not stand in for a check that does.
+  `AGENTS.md` §11 marks the rule as a mechanism for the listed readers only.
+- `AGENTS.md` §6 Security: an AI agent gets only the tools its task needs,
+  whether it works on the code or runs inside the application.
+
+### Changed
+
+- `.claude/settings.json` no longer lets `node tools/docs-drift.mjs` run
+  without a prompt: it now runs the `READERS` commands through a shell, the
+  reason `node tools/gate.mjs` was never on the list. adopt keeps a
+  project's own allow list, so a project that lists readers removes the
+  entry itself.
+
 ## [0.8.2] - 2026-11-12
 
 Template documents and rules only; bootstrap changes just to place the new

@@ -8,7 +8,6 @@
       "Bash(git show:*)",
       "Bash(git add:*)",
       "Bash(git branch:*)",
-      "Bash(node tools/docs-drift.mjs)",
       "Bash(node .claude/tools/agent-check.mjs)",
       "Bash(node tools/adopt.mjs:*)",
       "Bash(node tools/bootstrap.mjs:*)"

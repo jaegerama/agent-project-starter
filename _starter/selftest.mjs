@@ -34,10 +34,11 @@ const { isPointer } = await import(pathToFileURL(join(root, '.claude/tools/lib/p
 let passed = 0
 let failed = 0
 let skipped = 0
+// Every detail line is indented: a FAIL line inside one would read as a failed case to mutate.mjs.
 const check = (name, ok, detail = '') => {
   if (ok) passed += 1
   else failed += 1
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail ? `\n      ${detail}` : ''}`)
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${!ok && detail ? `\n      ${String(detail).replace(/\n/g, '\n      ')}` : ''}`)
 }
 const skip = (name, reason) => {
   skipped += 1
@@ -882,6 +883,49 @@ check(
   driftRun('n-setup', { 'AGENTS.md': '# AGENTS.md\n\n## Setup, while this file still has slots\n' }).status === 0,
 )
 check('no AGENTS.md and no check ran -> exit 0', driftRun('n-none', { 'README.md': '# x\n' }).status === 0)
+
+// AGENTS.md §6 Reliability: a reader given a source it cannot read must say so, not show an empty result.
+const readerFiles = {
+  'source.json': '[]',
+  'hides.mjs': "import { readFileSync } from 'node:fs'\nlet alerts = []\ntry { alerts = JSON.parse(readFileSync(process.env.SOURCE ?? 'source.json', 'utf8')) } catch {}\nconsole.log(`${alerts.length} alerts`)\n",
+  'reports.mjs': "import { readFileSync } from 'node:fs'\ntry { readFileSync(process.env.SOURCE ?? 'source.json'); console.log('0 alerts') } catch { console.error('cannot read the source'); process.exit(2) }\n",
+  // Marks its start, and leaves a second file only if it outlives the timeout that should stop it.
+  'waits.mjs': "import { writeFileSync } from 'node:fs'\nwriteFileSync('started', '')\nsetTimeout(() => writeFileSync('survived', ''), 2500)\n",
+}
+const withReader = (entry, timeout = 60_000) => ({
+  ...readerFiles,
+  [driftPath]: read(join(root, driftPath))
+    .replace('const READERS = [', `const READERS = [\n  ${entry},`)
+    .replace('const READ_TIMEOUT_MS = 60_000', `const READ_TIMEOUT_MS = ${timeout}`),
+})
+const readersIn = (name, entry, timeout) => driftIn(name, withReader(entry, timeout))
+const readerIs = (text) => lineWith(text, 'every reader in READERS')
+const broken = "env: { SOURCE: 'missing.json' }, reports: /cannot read the source/"
+check('no reader listed -> SKIP, not a pass', readerIs(driftIn('r-none', {})).startsWith('SKIP'))
+let ro = readersIn('r-hides', `{ run: 'node hides.mjs', ${broken} }`)
+check('a reader that shows an empty result for a source it cannot read -> red, and named', readerIs(ro).startsWith('FAIL') && ro.includes('`node hides.mjs` exited 0'), ro)
+ro = readersIn('r-reports', `{ run: 'node reports.mjs', ${broken} }`)
+check('a reader that prints its failure line -> green', readerIs(ro).startsWith('ok'), ro)
+ro = readersIn('r-crash', `{ run: 'node gone.mjs', ${broken} }`)
+check('a reader that exits non-zero without its failure line -> red: the command may be wrong', readerIs(ro).startsWith('FAIL'), ro)
+// The shell's own "not found" line names the command, so `reports` alone would pass it.
+ro = readersIn('r-missing', "{ run: 'no-such-reader', reports: /no-such-reader/ }")
+check('a reader that could not start -> red, even when the shell prints its failure line', readerIs(ro).startsWith('FAIL') && ro.includes('did not start'), ro)
+// A compound command keeps the shell between docs-drift and the reader on every OS.
+ro = readersIn('r-waits', `{ run: 'node waits.mjs && echo done', ${broken} }`, 1500)
+check('a reader still running at the timeout -> red, and says so', readerIs(ro).startsWith('FAIL') && ro.includes('did not finish within 1.5 s'), ro)
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000)
+// A reader not yet started when the timeout came would prove nothing about stopping it.
+const started = existsSync(join(tmp, 'r-waits', 'started'))
+check(
+  'the timeout stops the reader itself, not only its shell',
+  started && !existsSync(join(tmp, 'r-waits', 'survived')),
+  started ? 'the reader outlived the timeout' : 'the reader had not started within 1.5 s: the machine may be too busy',
+)
+check(
+  'setup done and only a reader ran -> red: a reader compares no document with code',
+  driftRun('n-reader', { ...withReader(`{ run: 'node reports.mjs', ${broken} }`), 'AGENTS.md': '# AGENTS.md\n\nrules\n' }).status === 1,
+)
 
 try {
   rmSync(tmp, { recursive: true, force: true })

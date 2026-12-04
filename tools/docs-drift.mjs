@@ -18,6 +18,7 @@
 
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
 
 const root = process.cwd()
 const read = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : null)
@@ -69,6 +70,65 @@ const gateCommands = (md) => {
     .filter((c) => c && !c.startsWith('#'))
 }
 
+// AGENTS.md §6 Reliability: each monitor or collector, given a source it cannot read
+// through `env`, must print `reports`. `run` is the command as the owner types it.
+const READERS = [
+  // { run: './scripts/monitor', env: { SOURCE_URL: 'http://127.0.0.1:9' }, reports: /cannot reach/ },
+]
+const READ_TIMEOUT_MS = 60_000
+// The shell tools/gate.mjs uses: the commands are written for a POSIX shell.
+const shell = process.platform !== 'win32' ? '/bin/sh' : process.env.MSYSTEM ? 'sh' : true
+// sh exits 126 or 127 when it cannot find or run the command. cmd.exe exits 1, as a failing
+// reader may, so there the sign is the line it prints for a name that cannot exist.
+const NOT_STARTED = [126, 127]
+const NO_SUCH = 'docs-drift-no-such-command'
+let cmdMissing
+const didNotStart = async ({ status, out }) => {
+  if (shell !== true) return NOT_STARTED.includes(status)
+  cmdMissing ??= await runReader(NO_SUCH, {})
+  const [before, after] = String(cmdMissing.out ?? '').trim().split(NO_SUCH)
+  return after !== undefined && status === cmdMissing.status && out.trim().startsWith(before) && out.trim().endsWith(after)
+}
+
+// Killing only the shell leaves the reader running and holding its files.
+const killTree = (pid) => {
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore', timeout: 10_000 })
+    else process.kill(-pid, 'SIGKILL')
+  } catch {
+    // Already exited: nothing left to stop.
+  }
+}
+
+const runReader = (run, env) =>
+  new Promise((resolve) => {
+    // A process group of its own on POSIX, so one signal reaches everything the command starts.
+    const child = spawn(run, { shell, env: { ...process.env, ...env }, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (out += d))
+    // In its own group the reader misses the terminal's Ctrl+C, so pass it on.
+    const interrupt = () => {
+      killTree(child.pid)
+      process.exit(130)
+    }
+    const done = (result) => {
+      clearTimeout(timer)
+      process.off('SIGINT', interrupt)
+      resolve(result)
+    }
+    const timer = setTimeout(() => {
+      killTree(child.pid)
+      child.stdout.destroy()
+      child.stderr.destroy()
+      child.unref()
+      done({ timedOut: true })
+    }, READ_TIMEOUT_MS)
+    process.on('SIGINT', interrupt)
+    child.on('error', (error) => done({ error }))
+    child.on('close', (status, signal) => done({ status, signal, out }))
+  })
+
 const CHECKS = [
   {
     name: 'the gate in AGENTS.md and CONTRIBUTING.md runs commands that actually exist',
@@ -104,7 +164,7 @@ const CHECKS = [
   {
     name: 'every command of the CONTRIBUTING.md gate is also in the AGENTS.md gate',
     // Two documents, no code. An agent that runs less than people must reports done while CI fails.
-    docsOnly: true,
+    comparesDocWithCode: false,
     run() {
       const people = gateCommands(read('CONTRIBUTING.md'))
       const agents = gateCommands(read('AGENTS.md'))
@@ -118,7 +178,7 @@ const CHECKS = [
   {
     name: 'docs/TODO.md has one story in WIP at most, and nothing past Epic 0 started before it is DONE',
     // Reads documents only, and runs from day one: the post-setup guard does not count it.
-    docsOnly: true,
+    comparesDocWithCode: false,
     run() {
       // AGENTS.md §0.1, checked. A story is a heading like `### [WIP] S1.2 title`.
       const todo = read('docs/TODO.md')
@@ -154,17 +214,36 @@ const CHECKS = [
       return SKIP('half-written: extend it to scan your config module and compare both ways')
     },
   },
+
+  {
+    name: 'every reader in READERS reports a failed read as a failure, not as an empty result',
+    // Runs code and compares no document: the post-setup guard does not count it.
+    comparesDocWithCode: false,
+    async run() {
+      if (READERS.length === 0) return SKIP('no reader listed: add each monitor or collector to READERS, with a source it cannot read')
+      const problems = []
+      for (const { run, env, reports } of READERS) {
+        const r = await runReader(run, env)
+        if (r.timedOut) problems.push(`\`${run}\` did not finish within ${READ_TIMEOUT_MS / 1000} s`)
+        else if (r.error) problems.push(`\`${run}\`: ${r.error.message}`)
+        // Checked first: the shell's "not found" line could match `reports`.
+        else if (await didNotStart(r)) problems.push(`\`${run}\` did not start: ${r.out.trim().split(/\r?\n/)[0]}`)
+        else if (!reports.test(r.out)) problems.push(`\`${run}\` exited ${r.status ?? r.signal} without printing ${reports}`)
+      }
+      return problems.length === 0 ? null : problems.join('; ')
+    },
+  },
 ]
 
 let failed = 0
 let ran = 0
-let ranOnCode = 0
+let compared = 0
 let skipped = 0
 
 for (const check of CHECKS) {
   let result
   try {
-    result = check.run()
+    result = await check.run()
   } catch (error) {
     result = `the check itself threw: ${error.message}`
   }
@@ -175,7 +254,7 @@ for (const check of CHECKS) {
     continue
   }
   ran += 1
-  if (!check.docsOnly) ranOnCode += 1
+  if (check.comparesDocWithCode !== false) compared += 1
   if (result) {
     failed += 1
     console.error(`FAIL  ${check.name}\n      ${result}\n`)
@@ -194,7 +273,7 @@ if (CHECKS.length === 0) {
 
 // Setup ends by deleting the Setup section of AGENTS.md; after that, comparing no document with code is red.
 const agents = read('AGENTS.md')
-if (ranOnCode === 0 && agents !== null && !/^## Setup\b/m.test(agents)) {
+if (compared === 0 && agents !== null && !/^## Setup\b/m.test(agents)) {
   console.error(
     '\nFAIL  setup is done (AGENTS.md has no Setup section), yet no check compared a document' +
       '\n      with code: adapt one of the examples above to a file this project really has,' +
@@ -203,7 +282,7 @@ if (ranOnCode === 0 && agents !== null && !/^## Setup\b/m.test(agents)) {
   process.exit(1)
 }
 
-if (ranOnCode === 0) {
+if (compared === 0) {
   console.error(
     '\nNo document was compared with code. That is expected on a new project and it is' +
       '\nnot a pass: until a check runs, the rules it guards are aspiration. Adapt' +

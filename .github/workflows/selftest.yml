@@ -17,14 +17,20 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node: [24]
+        # Git Bash on Windows, the shell Claude Code runs hooks through.
+        shell: [bash]
         include:
           - os: ubuntu-latest
             node: 22
+            shell: bash
+          # PowerShell, where the tools run their commands in cmd.exe.
+          - os: windows-latest
+            node: 24
+            shell: pwsh
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        # Git Bash on Windows, the shell Claude Code runs hooks through.
-        shell: bash
+        shell: ${{ matrix.shell }}
     steps:
       # Full history: bootstrap recognises a copied starter by its root commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

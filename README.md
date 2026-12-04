@@ -132,7 +132,7 @@ will.
 | `docs/` | What is built and why, the stories, the open questions, and how the parts fit |
 | `DESIGN.md` | The design direction of an interface, written by the owner |
 | `tools/gate.mjs`, `.githooks/pre-push` | The gate runner, and the git hook that runs it on your machine before every push. Nothing runs on a server |
-| `tools/docs-drift.mjs` | A gate step that compares documents with code, such as the gate's commands with the project's manifest |
+| `tools/docs-drift.mjs` | A gate step that compares documents with code, such as the gate's commands with the project's manifest, and runs each monitor or collector listed in `READERS` against a source it cannot read |
 | `.claude/` | The agent setup check, the Claude Code hook that refuses application code while slots are empty, the review severity ladder, the `/gate` and `/docs-drift` commands, and a reviewer that looks for swallowed errors |
 | `tools/bootstrap.mjs`, `tools/adopt.mjs` | Turn a copy into a new project; bring an existing project in or up to date |
 | `_starter/` | The starter's own guide, state and tests, and the `README.md`, `CHANGELOG.md` and `HANDOFF.md` a project starts with. `bootstrap` removes it |

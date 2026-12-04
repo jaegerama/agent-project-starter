@@ -85,8 +85,9 @@ code.
 
 Section 11 of `AGENTS.md` says how to add a harness to a project. In the
 starter, a new pointer file also joins `POINTERS` in
-`.claude/tools/agent-check.mjs` and, since it is an agent file, the private
-block in `tools/bootstrap.mjs`.
+`.claude/tools/agent-check.mjs`, `SEEDED_PRIVATE` in `tools/adopt.mjs` with
+the Seeded row of section 3 of the public API, and, since it is an agent
+file, the private block in `tools/bootstrap.mjs`.
 
 ---
 
@@ -159,8 +160,8 @@ keep their names.
   `AGENTS.md`. `CLAUDE.md` also imports it, with `@AGENTS.md` on a line of its
   own outside code.
 - **A story** is a heading `### [STATUS] S<epic>.<n>: title` in
-  `docs/TODO.md`, with STATUS one of TODO, WIP, REVIEW, DONE, BLOCKED. One
-  story is in WIP at a time, and nothing past Epic 0 starts before Epic 0 is
+  `docs/TODO.md`, with STATUS one of TODO, WIP, REVIEW, DONE, BLOCKED. At
+  most one story is in WIP, and nothing past Epic 0 starts before Epic 0 is
   DONE.
 - **Setup is done** when `AGENTS.md` has no heading that starts `## Setup`.
 - **The gates**: every command of the `CONTRIBUTING.md` gate is also in the
@@ -185,6 +186,7 @@ keep their names.
 | Wired | `.claude/settings.json`: the PreToolUse entry `node "$CLAUDE_PROJECT_DIR/.claude/hooks/guard-slots.mjs"` on `Write\|Edit\|NotebookEdit` | Adds it once `AGENTS.md` has no slots |
 | Recorded | `.claude/starter-version`: one line, `vX.Y.Z`, or `vX.Y.Z+<commit>` with `-dirty` when the starter was not at a release | Writes it on every apply from a git checkout of the starter |
 | Backups | `.claude.backup-adopt-<stamp>/` | Writes one per apply that replaces anything |
+| Ignored backups | `.gitignore`: the line `.claude.backup-*/` | Appends it where git does not ignore the backups yet; in a folder that is not a git repository, the report asks for it instead |
 | Private mode | The `.gitignore` block bootstrap appends, which starts `# agent files: private (bootstrap --private-agents)` | Refuses to write a private file that git does not ignore |
 
 ### 4. What adopt promises
@@ -197,8 +199,8 @@ keep their names.
 4. It installs a release, from a committed starter; only `--allow-unreleased`
    and `--allow-dirty` say otherwise, and they are for testing adopt.
 5. In private mode it writes no file that git would track.
-6. It never wires the docs-first hook while `AGENTS.md` has slots, because
-   there the hook would block the running session's work.
+6. It never wires the slot hook while `AGENTS.md` has slots, because there
+   the hook would block the running session's work.
 7. It names every seeded file it keeps although the starter changed it after
    the release in `.claude/starter-version`, with the `git diff` that shows
    the change.
@@ -236,15 +238,17 @@ local until a release is ready, and a project only ever receives a release.
    copy, to see that test fail and nothing else: `node _starter/mutate.mjs`
    does both, and reports nothing while the unbroken suite fails.
 4. **Release a coherent set of changes when the owner asks**, never one check
-   at a time. Verify the candidate first: the self-test, the gate, and
+   at a time. Verify the candidate first: `node _starter/selftest.mjs`,
+   `node tools/docs-drift.mjs`, and
    `node tools/adopt.mjs --into ../<project> --allow-unreleased` as a dry run
    into every project. Read the README and this guide against the release's
    changelog entries, and fix what they no longer describe. Then make one
    commit, `chore(release): X.Y.Z`, with the version the commits since the
-   last release decide (public API, above). Push `main`, wait for CI on
-   Ubuntu, macOS and Windows, and only then tag `vX.Y.Z` and push the tag. A
-   defect found before the tag is fixed inside the release, not in a new
-   version.
+   last release decide (public API, above); in `CHANGELOG.md` it also adds
+   the `[X.Y.Z]` compare link and moves the `[Unreleased]` link to
+   `vX.Y.Z...HEAD`. Push `main`, wait for CI on Ubuntu, macOS and Windows,
+   and only then tag `vX.Y.Z` and push the tag. A defect found before the tag
+   is fixed inside the release, not in a new version.
 5. **The tag publishes its GitHub Release**: `.github/workflows/release.yml`
    runs on the pushed tag and uses that version's section of `CHANGELOG.md`
    as the notes. People who watch the repository are notified of releases,
@@ -255,8 +259,8 @@ local until a release is ready, and a project only ever receives a release.
 Commit messages follow Conventional Commits: an imperative summary of about 72
 characters at most, and a body only when the reason is not obvious, in
 technical terms. A message describes the change, not the conversation that led
-to it. Changelog entries are one line each, under Added, Changed, Deprecated,
-Removed, Fixed or Security, written for the person who upgrades.
+to it. Changelog entries are one bullet each, under Added, Changed,
+Deprecated, Removed, Fixed or Security, written for the person who upgrades.
 
 The repository is public. Nothing in it describes one machine or another
 repository: no personal paths, no other projects' names, registries or

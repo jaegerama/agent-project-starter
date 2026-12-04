@@ -21,8 +21,9 @@ new to the project ask about first.
 ## Data model
 
 Each entity, what it belongs to, the states it moves through, and what the
-database itself guarantees about it. When the schema outgrows this table, the
-detail moves to `DATABASE_SCHEMA.md` and the table keeps the overview.
+database itself guarantees about it. Once there is a `DATABASE_SCHEMA.md`
+(`docs/README.md` says when), the detail lives there and this table keeps the
+overview.
 
 | Entity | Belongs to | States, and who moves it between them | What the database enforces |
 |---|---|---|---|
@@ -50,7 +51,7 @@ revisiting.
 |---|---|---|---|---|
 | 1 | <> | <> | <> | <the condition that makes this worth revisiting> |
 
-A decision big enough that its **alternatives** are worth recording moves to
+When `docs/README.md` calls for an ADR, the decision moves to
 `docs/adr/ADR-000N-<slug>.md`.
 
 ## Boundaries that must not be crossed

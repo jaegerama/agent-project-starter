@@ -39,16 +39,15 @@ too: an anti-scope item with no reason gets reopened.
 
 ## Definition of success
 
-How we know this worked. Numbers if there are any; if there are none, write
-"not measured yet". Never invent a metric.
+How we know this worked. Numbers if there are any; "not measured yet" only
+when the brief or the owner says there are none. Never invent a metric.
 
 <how success is seen>
 
 ## Non-functional requirements
 
-Only what the brief states. One it leaves out is written "not stated", never
-a default, and becomes a question in `QUESTIONS.md` only when a story depends
-on it.
+Only what the brief states; a slot it leaves open stays a slot, like any
+other.
 
 - **Security**: <>
 - **Performance and budget**: <the budget the brief states, such as Core Web Vitals targets for a web page>
@@ -57,9 +56,8 @@ on it.
 
 ### Legal and privacy
 
-Delete this section when the product keeps no personal data and takes no
-payments. The owner states each line; an agent never assumes which law
-applies. Consent is never pre-ticked, and declining takes no more steps than
+The owner states each line; an agent never assumes which law applies.
+Consent is never pre-ticked, and declining takes no more steps than
 accepting.
 
 - **Personal data**: <each field collected, and why it is needed>

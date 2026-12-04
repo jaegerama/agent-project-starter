@@ -5,18 +5,23 @@
 > so a decision recorded here survives a new session, a `/clear` and a switch
 > to another tool. People read it to see what the agents were told.
 >
-> **Who reads it.** Codex, Cursor, GitHub Copilot and Antigravity read this
-> file directly. Claude Code reads `CLAUDE.md` and Gemini CLI reads
-> `GEMINI.md`; each of those imports this file and holds no rules of its own,
-> because two copies of a rule are two sources of truth and they drift apart.
-> Section 11 lists every tool and what has been confirmed for it.
+> **Who reads it.** Codex, Cursor and GitHub Copilot read this file directly,
+> and Antigravity loads it, directly or through `GEMINI.md`. Claude Code reads
+> `CLAUDE.md` and Gemini CLI reads `GEMINI.md`; each of those imports this
+> file and adds notes for its own tool only, because two copies of a rule are
+> two sources of truth and they drift apart. Section 11 lists every tool and
+> what has been confirmed for it.
 >
-> **Slots.** Text in angle brackets, such as `<slot>`, is a slot: a decision
-> this project has not written down yet. Every slot is filled before the first
-> line of application code, because an empty one looks like a rule but decides
-> nothing. `node .claude/tools/agent-check.mjs` fails while any slot is left. A
-> placeholder meant to stay, such as a command's argument, is written without
-> angle brackets (`NOTES_DIR`); inside them it counts as a slot.
+> **Slots.** A slot is a decision this project has not written down yet:
+> text of more than one word in angle brackets, or an empty one, such as
+> `<>` or TBD in a table cell. A single word in angle brackets, such as
+> `<slot>`, reads as an HTML tag, and markup is not a slot; the exact rule is
+> in `.claude/tools/lib/slot.mjs`. Only the slots in this file block code:
+> each is filled before the first line of application code, because an empty
+> one looks like a rule but decides nothing, and
+> `node .claude/tools/agent-check.mjs` fails while one is left. A placeholder
+> meant to stay, such as a command's argument, is written without angle
+> brackets (`NOTES_DIR`).
 >
 > **For agents:** read this file in full at session start, and do not search
 > the repository again for facts recorded here.
@@ -28,6 +33,13 @@
 The first job of any session in this folder until no slot is left. The owner's
 only job is the brief; everything else below is the agent's.
 
+**A project brought in with `tools/adopt.mjs`** gets this file from adopt but
+no `docs/`, `README.md` or `DESIGN.md`. Its brief is its existing `README.md`
+and `HANDOFF.md`. Skip steps 2 and 5; steps 3 and 6 touch this file only,
+step 4 creates `docs/QUESTIONS.md`, and step 7 applies where
+`tools/docs-drift.mjs` exists, which adopt seeds only where agent files are
+committed.
+
 1. **Get the brief into `docs/BRIEF.md`.** The owner fills in its sections or
    writes freely; a brief given in chat is copied there verbatim, under "The
    brief", before anything else. If there is no brief, ask for one and stop.
@@ -37,9 +49,7 @@ only job is the brief; everything else below is the agent's.
    --apply`, with the name from the brief, adding `--private-agents` when the
    brief says the repository goes to a shared team remote. If the brief does
    not say, that is the first question, because it decides whether this file
-   is committed at all. In an existing project brought in with
-   `tools/adopt.mjs`, skip this step: the name is set, git exists, and the
-   brief is the project's existing `HANDOFF.md` and `README.md`.
+   is committed at all.
 3. **Fill every slot the brief answers**: this file first, then `README.md`,
    `docs/PRD.md`, `docs/TODO.md`, `HANDOFF.md`, `DESIGN.md` if there is an
    interface, and `CONTRIBUTING.md` where agent files are private (bootstrap
@@ -124,17 +134,17 @@ features in one leap.
 2. **Build the walking skeleton first**: entrypoint, test runner, the gate in
    §4, and one passing assertion. No story past Epic 0 starts until the gate
    exits 0.
-3. **One story at a time.** Exactly one story is `[WIP]`. Red, then green, then
-   refactor. Record the real terminal proof in `HANDOFF.md`, mark the story
-   `[DONE]`, and only then start the next, in a fresh session (`/clear` in
-   Claude Code): `HANDOFF.md` carries what it needs, and the last story's
+3. **One story at a time.** At most one story is `[WIP]`. Red, then green,
+   then refactor. Record the real terminal proof in `HANDOFF.md`, mark the
+   story `[DONE]`, and only then start the next, in a fresh session (`/clear`
+   in Claude Code): `HANDOFF.md` carries what it needs, and the last story's
    context stays behind.
 
 `node tools/docs-drift.mjs` checks the story headings in `docs/TODO.md` for
-both rules: one story in WIP, and nothing past Epic 0 started before it is
-DONE. Nothing in the repository can prove that the proof in `HANDOFF.md` is
-real; the gate run again by the pre-push hook, not by the agent that wrote the
-proof, can.
+both rules: at most one story in WIP, and nothing past Epic 0 started before
+it is DONE. Nothing in the repository can prove that the proof in
+`HANDOFF.md` is real; the gate run again by the pre-push hook, not by the
+agent that wrote the proof, can.
 
 ---
 
@@ -183,8 +193,8 @@ a question.
 whatever language the application is written in. In a project that is not
 written for Node.js, it is there only for those checks, and the application
 keeps its own runtime. Node.js 22 or newer must be installed wherever an agent
-works on this project: without it the docs-first hook lets every change
-through, and the gate cannot run.
+works on this project: without it the slot hook lets every change through,
+and the gate cannot run.
 
 ### 2.1 Agent skills (optional, installed by the owner)
 
@@ -257,10 +267,12 @@ Write them exactly as the owner would type them. Not an approximation.
 
 `node tools/gate.mjs` runs this block as written, a line at a time, and stops
 at the first line that fails. Git runs it before every push through the
-pre-push hook in `.githooks/`: bootstrap points this clone at it, and any
-other clone runs `git config core.hooksPath .githooks` once. Where a clone
-already runs hooks of its own, bootstrap leaves them, and their pre-push hook
-calls the gate instead. The checks run on this machine, so an agent adds no CI
+pre-push hook in `.githooks/`, which a project made by bootstrap has:
+bootstrap points this clone at it, and any other clone runs
+`git config core.hooksPath .githooks` once. Where a clone already runs hooks
+of its own, bootstrap leaves them, and their pre-push hook calls the gate
+instead. adopt installs no hook; the starter's README says how an adopted
+project adds one. The checks run on this machine, so an agent adds no CI
 workflow, GitHub Actions or another, unless the owner asks for one.
 
 **Write down why each step is in that list, as you learn it.** Not what it does,
@@ -506,7 +518,7 @@ Conventional Commits defines them.
 ## 8. Definition of Done
 
 1. Acceptance criteria in `docs/TODO.md` all satisfied.
-2. Story executed atomically (strictly ONE story in `[WIP]` at any time).
+2. Story executed atomically (at most one story in `[WIP]` at any time).
 3. Epic 0, the walking skeleton, verified before feature stories began.
 4. The gate is green: every command in §4.
 5. Authorization enforced on the server, with a negative test: a request without the permission is denied.
@@ -574,10 +586,11 @@ itself says so.
 | Antigravity | This file and `GEMINI.md` as workspace rules, and `~/.gemini/config/AGENTS.md` as global rules | **Observed 2026-10-06**: a fresh session quoted the last sentence of this file before using any tool. Not yet separated: whether this file loads natively or through the import in `GEMINI.md` |
 
 A tool that reads this file needs no file of its own. A tool that reads
-another file gets a pointer: a short file with nothing in it but a reference
-to this one, as an import line where the tool has one. To confirm a
-documented row, ask a fresh session, before it uses any tool, to quote the
-last sentence of this file, then mark the row observed, with the date.
+another file gets a pointer: a file of at most 60 lines that names this one,
+through an import line where the tool has one, and holds notes for that tool
+only, none of which contradicts this file. To confirm a documented row, ask
+a fresh session, before it uses any tool, to quote the last sentence of this
+file, then mark the row observed, with the date.
 
 **Another tool.** The table lists harnesses, the programs that load files and
 run tools. The model behind one changes nothing: another model run through
@@ -587,21 +600,24 @@ row as documented, not yet observed.
 
 Each tool also reads its own operator profile: `~/.claude/CLAUDE.md`,
 `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and `~/.gemini/config/AGENTS.md`
-for Antigravity. When the master copy starts with the line
-`<!-- operator-profile -->`, agent-check fails as soon as another copy differs
-from it.
+for Antigravity. The master is the first of `~/CLAUDE.md` and
+`~/.claude/CLAUDE.md` that contains the line `<!-- operator-profile -->`.
+Once one does, agent-check fails when the Codex, Gemini or Antigravity copy
+differs from the master. A `~/.claude/CLAUDE.md` that is not the master is
+compared only by its marked blocks, from `<!-- name:start -->` to
+`<!-- name:end -->`: each must be in both files, word for word.
 
 ### Which of these is a mechanism, and which is still an intention
 
 | Rule | Claude Code | The other tools |
 |---|---|---|
 | This file is in the agent's context | **Mechanism** (observed 2026-09-24): the `@AGENTS.md` import | Codex, Cursor, Copilot: native, documented, not yet observed. Gemini: the `@./AGENTS.md` import, documented, not yet observed. Antigravity: loaded at session start (observed 2026-10-06) |
-| No application code until `AGENTS.md` is filled | **Mechanism for the file tools**: the PreToolUse hook `.claude/hooks/guard-slots.mjs` blocks Write, Edit and NotebookEdit from any working directory. A file written through Bash is not seen | **Intention**: no hook, only `node .claude/tools/agent-check.mjs` |
+| No application code until `AGENTS.md` is filled | **Mechanism for the file tools, once `.claude/settings.json` wires it**: the slot hook, `.claude/hooks/guard-slots.mjs`, blocks Write, Edit and NotebookEdit from any working directory. A file written through Bash is not seen | **Intention**: no hook, only `node .claude/tools/agent-check.mjs` |
 | Zero unfilled slots in `AGENTS.md` | **Mechanism**: gate goes red | **Mechanism**: same gate, run by hand |
-| Pointer files carry no rules, and `CLAUDE.md` keeps its import line | **Mechanism**: gate goes red | **Mechanism** |
-| One story in WIP; nothing past Epic 0 before it is DONE | **Mechanism**: `tools/docs-drift.mjs` reads the story headings | **Mechanism**: same gate, run by hand |
-| The gate runs before every push | **Mechanism**: the pre-push hook, once `core.hooksPath` points at `.githooks/` (bootstrap sets it unless hooks already run; another clone sets it once), or once a hook that already runs calls the gate. `git push --no-verify` skips it | **Mechanism**: git runs it, whatever the harness |
-| Secret files are not read | **Partial**: the Read tool and common shell readers are denied, even in `bypassPermissions` mode; an interpreter one-liner is not. The sandbox closes that, on macOS, Linux and WSL2 only | **Intention** |
+| Pointer files stay within 60 lines and name this file, and `CLAUDE.md` keeps its import line; what their notes say is not checked | **Mechanism**: gate goes red | **Mechanism** |
+| At most one story in WIP; nothing past Epic 0 before it is DONE | **Mechanism**: `tools/docs-drift.mjs` reads the story headings | **Mechanism**: same gate, run by hand |
+| The gate runs before every push | **Mechanism**: the pre-push hook, once `core.hooksPath` points at `.githooks/` (bootstrap sets it unless hooks already run; another clone sets it once; adopt installs no hook, §4), or once a hook that already runs calls the gate. `git push --no-verify` skips it | **Mechanism**: git runs it, whatever the harness |
+| Secret files are not read | **Partial**: the Read tool and common shell readers are denied, even in `bypassPermissions` mode; an interpreter one-liner is not. The sandbox closes that, on macOS, Linux and WSL2 only. The `.env.*` deny covers `.env.example` too: the owner edits that file, and `tools/docs-drift.mjs` still reads it | **Intention** |
 | No new dependency without approval | **Partial**: in the default permission mode, a command that is not allowlisted asks first. `bypassPermissions` and a direct edit of the manifest are not guarded | **Intention** |
 | Docs-first, scope containment, CHANGELOG first | **Intention** | **Intention** |
 | A failed read is reported as a failure (§6 Reliability) | **Mechanism for each reader listed** in `READERS` in `tools/docs-drift.mjs`: it runs against a source it cannot read. A reader left off the list is not checked | **Mechanism**: same gate, run by hand |

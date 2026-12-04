@@ -1,7 +1,8 @@
 # QUESTIONS: <PROJECT NAME>
 
-One row per question, a stable id (`TAX-1`, `AUTH-3`), and the answer written
-beside it once it arrives, **above** what it replaced, so the history survives.
+One row per question, with a stable id (`TAX-1`, `AUTH-3`) and the answer in
+its last cell once it arrives. An answer that changes goes first in that cell,
+and the old one stays after it, struck through, so the history survives.
 
 > **There is no "how many are still open" summary in this file, deliberately.**
 > That kind of summary is the most-read and least-maintained thing in the

@@ -5,9 +5,10 @@ developer's machine, so the rules people follow are written here.
 
 ## The gate
 
-The checks every change passes before it is pushed. `node tools/gate.mjs`
-runs the block below; run `git config core.hooksPath .githooks` once in your
-clone, and git also runs it before every push.
+The checks every change passes before it is pushed. In a clone that has the
+agent files, `node tools/gate.mjs` runs the gate they hold; in any other
+clone it runs the block below. Run `git config core.hooksPath .githooks` once
+in your clone, and git also runs it before every push.
 
 ```bash
 <the gate from AGENTS.md §4, without the agent-check step>

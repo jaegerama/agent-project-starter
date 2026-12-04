@@ -30,6 +30,29 @@ public import of 2026-10-05 is not published.
   reason `node tools/gate.mjs` was never on the list. adopt keeps a
   project's own allow list, so a project that lists readers removes the
   entry itself.
+- A rule kept in two or three files now lives in one. The review ladder and
+  `CLAUDE.md` no longer restate that Claude Code loads `.claude/rules/`, the
+  project changelog template no longer restates the changelog-first rule of
+  `AGENTS.md` §7, and `docs/PRD.md` follows Setup for a slot the brief leaves
+  open and for when its Legal section goes.
+- `docs/QUESTIONS.md`: a changed answer goes first in its cell, and the old
+  one stays after it, struck through.
+
+### Fixed
+
+- `AGENTS.md` said things its checks do not. A slot is text of more than one
+  word in angle brackets, since a single word is markup, and only the slots
+  in `AGENTS.md` block code; at most one story is in WIP, not exactly one; a
+  pointer file has at most 60 lines and names `AGENTS.md`; and section 11 now
+  says how agent-check finds the master profile and compares its copies.
+- An adopted project was promised a pre-push hook, and Setup steps written
+  for a bootstrapped one. `AGENTS.md` §4 says adopt installs no hook, Setup
+  says which steps apply after adopt, and the README says to copy
+  `tools/gate.mjs` from the starter where adopt reports it missing.
+- `AGENTS.md` §11 says the `.env.*` deny also covers `.env.example`, so the
+  owner edits that file.
+- The README no longer promises that from 1.0.0 only a major release changes
+  how the checks behave: any release may, and its changelog entry says so.
 
 ## [0.8.2] - 2026-11-12
 

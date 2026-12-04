@@ -15,10 +15,9 @@ starting point, and every line in it should be one you would defend.
 | Antigravity | `~/.gemini/config/AGENTS.md`, its global rules | A copy of the master |
 
 The line `<!-- operator-profile -->` at the top of the profile opts in to two
-checks in `node .claude/tools/agent-check.mjs`: every copy must equal the
-master, and `~/.claude/CLAUDE.md` must carry, word for word, each block of the
-master marked `<!-- name:start -->` … `<!-- name:end -->`. Without the line
-both checks skip. Edit the master, then copy it over the others.
+checks in `node .claude/tools/agent-check.mjs`, which section 11 of
+`AGENTS.md` describes; without the line both skip. Edit the master, then copy
+it over the others.
 
 Everything below the line is the profile.
 
@@ -68,7 +67,5 @@ Everything below the line is the profile.
 # Git
 
 - Commit with the identity configured on the machine. Never override it.
-- Co-author and tool trailers in commits and pull requests: decide once, write
-  the decision here, and keep to it.
-- Each project's commit, branch and changelog rules are in section 7 of its
-  `AGENTS.md`.
+- Each project's commit, branch and changelog rules, co-author and tool
+  trailers included, are in section 7 of its `AGENTS.md`.

@@ -34,9 +34,9 @@ shows every problem.
    defect in the test, and worth reporting as one.
 
 6. **`node .claude/tools/agent-check.mjs` and `node tools/docs-drift.mjs` are
-   part of the gate**, not extras. The first is the only step that can go red
-   before there is any application code; the second is where this project's
-   own document-against-code checks live.
+   part of the gate**, not extras. The first can go red before there is any
+   application code; the second is where this project's own
+   document-against-code checks live.
 
 ## Output
 

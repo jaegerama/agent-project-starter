@@ -59,10 +59,10 @@ Status per 2026-12-04.
   skipped; `node .claude/tools/agent-check.mjs` red only on the template's 67
   slots, by design.
 - 2026-10-07: release 0.2.0, tagged `v0.2.0`.
-- 2026-10-07: adopt brought the projects that use the starter to 0.2.0, dry
-  run first. Another session adopted one of them from this folder before the
-  release commit, with the same code. In each, agent-check passed 4 of 4 and a
-  second dry run found nothing left to change.
+- 2026-10-07: adopt brought every project that uses the starter to 0.2.0, dry
+  run first. Another session had run adopt from this folder before the release
+  commit, with the same code. In every project, agent-check passed 4 of 4 and
+  a second dry run found nothing left to change.
 - 2026-10-07: the byte order mark in adopt's import helper is an escape again,
   and a self-test invariant fails on the character (red on that file before
   the fix). adopt refuses an uncommitted source and records
@@ -103,8 +103,8 @@ Status per 2026-12-04.
 - 2026-10-07: adopt brought every project that uses the starter to 0.4.1, dry
   run first: `.claude/starter-version` reads `v0.4.1` in each, agent-check
   passed 4 of 4, no report line says a gate skips agent-check, and a second
-  dry run found nothing left to change. Two projects got the read-only
-  silent-failure-hunter through G1; the third keeps its own customised one.
+  dry run found nothing left to change. Every project that had not customised
+  its silent-failure-hunter got the read-only one through G1.
 - 2026-10-07: G2. A sample project, a command-line tool in Python with
   committed agent files, went from a fresh clone through every Setup step to
   its walking skeleton with the gate green, its 16 questions answered for the
@@ -113,7 +113,7 @@ Status per 2026-12-04.
   placeholders such as `<model>` passed agent-check unfilled, and bootstrap
   left the Name row to the agent (5 mutations); the Setup steps, the README
   gate and the Definition of Done now say what the run needed. Each mutation
-  was caught by exactly the cases written for it. The docs-first hook blocked
+  was caught by exactly the cases written for it. The slot hook blocked
   a Write given as an MSYS path in a real session, so that path needs no fix.
   Windows 11, Node 24.13.1: `node _starter/selftest.mjs` 172 passed, 0
   failed, 0 skipped; `node tools/docs-drift.mjs` 1 passed, 2 skipped;
@@ -245,11 +245,9 @@ Status per 2026-12-04.
   run first. It refreshed the copies of `.claude/agents/silent-failure-hunter.md`
   and `.github/copilot-instructions.md` that were never customised, seeded
   `tools/gate.mjs` where agent files are committed, and named every customised
-  file the starter had changed since v0.7.0, with its `git diff`: the review
-  ladder, `/gate`, `/docs-drift` and `GEMINI.md` everywhere, and the hunter
-  where it was customised. Nothing tracked changed where agent files are
-  private; agent-check passed 4 of 4 in each, and a second dry run found
-  nothing left to change.
+  file the starter had changed since v0.7.0, with its `git diff`. It changed
+  tracked files only where agent files are committed; agent-check passed 4 of
+  4 in every project, and a second dry run found nothing left to change.
 - 2026-10-09: a pushed version tag now publishes its GitHub Release, through
   `.github/workflows/release.yml`, with the version's changelog section as
   the notes: no release had ever been published, so "watch releases" reached
@@ -273,10 +271,9 @@ Status per 2026-12-04.
   GitHub Release v0.8.1 with that version's changelog section as the notes.
   The tags before it have no Release; publishing them by hand is optional.
 - 2026-10-21: adopt brought every project that uses the starter to 0.8.1, dry
-  run first. It changed only `.claude/starter-version`, and named the review
-  ladder, customised everywhere, as changed by the starter since v0.8.0.
-  agent-check passed 4 of 4 in each, and a second dry run found nothing left
-  to change.
+  run first. It changed only `.claude/starter-version`, and named every
+  customised file the starter had changed since v0.8.0. agent-check passed 4
+  of 4 in every project, and a second dry run found nothing left to change.
 - 2026-11-12: the owner's fourth template update, where it holds for any
   project: `docs/DEPLOYMENT.md`, which bootstrap lists with `ARCHITECTURE.md`
   as later work; the data model, auth and API conventions in
@@ -334,8 +331,8 @@ Status per 2026-12-04.
 
 - Team repositories keep agent files private (`bootstrap --private-agents`).
   adopt refuses to write a private file that git does not ignore.
-- adopt never wires the docs-first hook while `AGENTS.md` has slots: in a
-  project with a running session it would block real work.
+- adopt never wires the slot hook while `AGENTS.md` has slots: in a project
+  with a running session it would block real work.
 - The public history starts at the import of 2026-10-05. The private history
   before it describes other private repositories and is not published.
 - The owner installs skills; an agent never fetches one (`AGENTS.md` §2.1).
@@ -429,6 +426,13 @@ Status per 2026-12-04.
 - Whether Antigravity loads `AGENTS.md` natively or through the `GEMINI.md`
   import needs no further test: adopt gives every old pointer the import, so
   it loads either way, and the tested session loaded it once with both present.
+- `.claude/rules/review-severity.md` needs no import in Claude Code: every
+  file in `.claude/rules/` loads at session start, as session transcripts and
+  the Claude Code memory documentation show. A note in the ladder once said
+  nothing loaded it.
+- A project file keeps a rule it needs even where the example operator
+  profile repeats it, as `/gate` keeps two of its verification rules: the
+  operator profile is optional (2026-12-04).
 
 ## Blocked and pending
 

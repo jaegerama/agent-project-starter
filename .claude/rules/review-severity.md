@@ -8,11 +8,6 @@
 > restating them as prose creates a second source of truth that will drift from
 > the first. Coverage minimums are absent for the same reason: inventing one is
 > the owner's call, not a rule file's.
->
-> Claude Code auto-loads this file at session start, like every file in
-> `.claude/rules/`. An earlier version said nothing loaded it; the session
-> transcripts and the Claude Code memory documentation both say otherwise.
-> Other tools see it only because `AGENTS.md` references it.
 
 ---
 

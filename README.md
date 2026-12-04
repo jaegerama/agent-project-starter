@@ -95,8 +95,10 @@ changed is kept, and the report says when the starter changed it since. The
 lists everything it promises.
 
 `adopt` does not set up git hooks. In an existing project the gate runs before
-every push once its pre-push hook calls `node tools/gate.mjs`; a project with
-no hooks of its own can copy `.githooks/pre-push` from the starter and run
+every push once its pre-push hook calls `node tools/gate.mjs`. `adopt` seeds
+that file only where agent files are committed: where its report says
+`tools/gate.mjs` is missing, copy it from the starter. A project with no hooks
+of its own can also copy `.githooks/pre-push` from the starter and run
 `git config core.hooksPath .githooks` once.
 
 To update a project to a new release:
@@ -111,16 +113,13 @@ To update a project to a new release:
    ```
 
 3. Read [`CHANGELOG.md`](CHANGELOG.md) from the release your project records
-   in `.claude/starter-version` up to the new one. An entry that can make a
-   project's checks fail says so.
+   in `.claude/starter-version` up to the new one. Any release may change how
+   the checks behave, and an entry that can make a project's checks fail says
+   so.
 4. Run the dry run, read its report, then run the command again with
    `--apply`.
 5. Run the project's gate. If something is wrong, the files `adopt` replaced
    are in the backup folder its report names.
-
-While the version starts with `0.`, any minor release (0.7 to 0.8, for
-example) may change how the checks behave; from 1.0.0 only a major release
-will.
 
 ## What is in the repository
 
@@ -143,10 +142,11 @@ will.
 
 Every rule says which it is, because a rule that only looks enforced makes
 everyone stop watching it. In short: in every tool, the gate checks for empty
-slots, pointer files that grew rules, and the order of the stories, and git
-runs the gate before every push. Claude Code adds a hook that refuses
-application code while slots are empty. Docs first, changelog first and "no
-new dependency without approval" are written down only.
+slots in `AGENTS.md`, pointer files that grew rules, and the order of the
+stories, and git runs the gate before every push. Claude Code adds a hook that
+refuses application code while those slots are empty. Docs first and
+changelog first are written down only; "no new dependency without approval"
+is enforced in part, by Claude Code's permission prompt.
 [The full table](AGENTS.md#which-of-these-is-a-mechanism-and-which-is-still-an-intention)
 is in section 11 of `AGENTS.md`.
 
@@ -160,7 +160,7 @@ against intent.
 | Agent | An AI coding assistant that reads and changes the files of a project |
 | Harness | The program an agent runs in, such as Claude Code or Codex. It decides which files the agent reads and which checks run |
 | Brief | The owner's description of the project, in `docs/BRIEF.md` |
-| Slot | A decision a template still leaves open, written in angle brackets. The checks fail while one is empty |
+| Slot | A decision a template still leaves open, written in angle brackets. The checks fail while `AGENTS.md` has one |
 | Pointer file | A short file that sends one tool to `AGENTS.md` and holds no rules of its own |
 | Gate | The list of checks every change must pass, in section 4 of `AGENTS.md` |
 | Docs drift | A document that no longer matches the code it describes |

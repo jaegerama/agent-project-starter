@@ -4,7 +4,8 @@ How a release reaches the servers, what it must not lose, and how it is
 checked and undone. Delete this file when nothing is deployed.
 
 What each server runs is recorded in `AGENTS.md` §2, and who may deploy in
-§1; this file holds the procedure.
+§1; this file holds the procedure. Where agent files are private, repeat both
+here: the people who deploy do not have that file.
 
 ## What must survive a deploy
 

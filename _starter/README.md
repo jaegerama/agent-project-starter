@@ -26,8 +26,9 @@ owner's part is the brief in `docs/BRIEF.md`. Step 2 of Setup runs
   reset a private-agents project would push `AGENTS.md` and `.claude/` on its
   first push.
 - With `--private-agents`, appends the block to `.gitignore` that keeps the
-  agent files out of git, and writes `CONTRIBUTING.md` from `templates/` for
-  the people who do not have those files.
+  agent files out of git, takes the ones git already tracks out of its index,
+  and writes `CONTRIBUTING.md` from `templates/` for the people who do not
+  have those files.
 - Points git at `.githooks/`, whose pre-push hook runs the gate before every
   push, so the project needs no CI service. Where hooks already run, in
   `.git/hooks` or through a `core.hooksPath` set earlier, it leaves them alone
@@ -36,7 +37,9 @@ owner's part is the brief in `docs/BRIEF.md`. Step 2 of Setup runs
 
 Without `--apply` it is a dry run that changes nothing. It refuses to run in a
 folder named `project-starter` or `agent-project-starter`, so the starter
-itself is never taken apart.
+itself is never taken apart. It also refuses an argument it does not know,
+and a first run in a linked worktree or a submodule, which is not a repository
+of its own.
 
 In Claude Code a hook also refuses application code while `AGENTS.md` has
 slots; section 11 of `AGENTS.md` says what it misses, and what the other tools
@@ -66,7 +69,12 @@ The step-by-step update for a user is in the
 Private mode is for team repositories whose owners keep agent configuration
 per developer: a team remote must never receive it. In that mode git cannot
 restore the agent files, which is why adopt backs them up before it changes
-anything.
+anything. Where git tracked them before, as in a repository GitHub made from
+the template, earlier commits still hold them. Commit the change on the main
+branch before you fill them in, and copy them out of the folder before you
+switch to an earlier commit or to a branch cut before it: switching overwrites
+them, and merging or coming back deletes them. Pulling the commit that untracks
+them deletes them from another clone too.
 
 ---
 
@@ -87,7 +95,7 @@ Section 11 of `AGENTS.md` says how to add a harness to a project. In the
 starter, a new pointer file also joins `POINTERS` in
 `.claude/tools/agent-check.mjs`, `SEEDED_PRIVATE` in `tools/adopt.mjs` with
 the Seeded row of section 3 of the public API, and, since it is an agent
-file, the private block in `tools/bootstrap.mjs`.
+file, `PRIVATE_FILES` in `tools/bootstrap.mjs`.
 
 ---
 
@@ -179,10 +187,10 @@ keep their names.
 
 | | Files | What adopt does |
 |---|---|---|
-| Owned | `.claude/tools/agent-check.mjs`, `.claude/tools/lib/slot.mjs`, `.claude/tools/lib/pointer.mjs`, `.claude/hooks/guard-slots.mjs` | Replaces them, after backing up the old copy |
+| Owned | `.claude/tools/agent-check.mjs`, `.claude/tools/lib/slot.mjs`, `.claude/tools/lib/pointer.mjs`, `.claude/hooks/guard-slots.mjs` | Replaces one that differs in more than its line endings, after backing up the old copy |
 | Seeded | `.claude/rules/review-severity.md`, `.claude/commands/gate.md`, `.claude/commands/docs-drift.md`, `.claude/agents/silent-failure-hunter.md`, `GEMINI.md`, `.github/copilot-instructions.md`; in committed mode also `CHANGELOG.md`, `tools/docs-drift.mjs` and `tools/gate.mjs` | Copies a missing one; updates one only while it equals one of the starter's own earlier versions |
 | Seeded once | `HANDOFF.md`, in committed mode | Copies it where the project has none at the root or under `docs/`; never updates it |
-| Pointers | `CLAUDE.md`, `GEMINI.md` | Adds `CLAUDE.md` where it is missing, and the import line, just after the title, to a pointer that lacks one |
+| Pointers | `CLAUDE.md`, `GEMINI.md` | Adds `CLAUDE.md` where it is missing, and the import line, just after the title, to a pointer that lacks one; reports one that is a link, or that `AGENTS.md` links to, and never writes through it |
 | Wired | `.claude/settings.json`: the PreToolUse entry `node "$CLAUDE_PROJECT_DIR/.claude/hooks/guard-slots.mjs"` on `Write\|Edit\|NotebookEdit` | Adds it once `AGENTS.md` has no slots |
 | Recorded | `.claude/starter-version`: one line, `vX.Y.Z`, or `vX.Y.Z+<commit>` with `-dirty` when the starter was not at a release | Writes it on every apply from a git checkout of the starter |
 | Backups | `.claude.backup-adopt-<stamp>/` | Writes one per apply that replaces anything |
@@ -198,12 +206,13 @@ keep their names.
 3. Whatever it replaces or moves is backed up first.
 4. It installs a release, from a committed starter; only `--allow-unreleased`
    and `--allow-dirty` say otherwise, and they are for testing adopt.
-5. In private mode it writes no file that git would track.
+5. In private mode it writes no file that git would track, and it refuses a
+   repository git cannot read, because it cannot tell the mode of one.
 6. It never wires the slot hook while `AGENTS.md` has slots, because there
    the hook would block the running session's work.
-7. It names every seeded file it keeps although the starter changed it after
-   the release in `.claude/starter-version`, with the `git diff` that shows
-   the change.
+7. It names every seeded file, and a `CLAUDE.md`, that it keeps although the
+   starter changed it after the release in `.claude/starter-version`, with the
+   `git diff` that shows the change.
 
 ### How the version moves, from 1.0.0
 

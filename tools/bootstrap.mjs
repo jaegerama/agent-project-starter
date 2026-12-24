@@ -14,9 +14,10 @@
  *      _starter/, LICENSE, the starter's two workflows and tools/adopt.mjs.
  *   3. Starts a fresh git history when the copy carries the starter's.
  *   4. Prints the slots a human still has to fill, grouped by file.
- *   5. With --private-agents, appends the .gitignore block that keeps agent
- *      files out of git, for a repository that goes to a shared team remote,
- *      and writes CONTRIBUTING.md for the people who do not have them.
+ *   5. With --private-agents, keeps agent files out of git, for a repository
+ *      that goes to a shared team remote: appends the .gitignore block, takes
+ *      the ones git already tracks out of its index, and writes
+ *      CONTRIBUTING.md for the people who do not have them.
  *   6. Points git at .githooks/, whose pre-push hook runs the gate, unless
  *      hooks already run there.
  *
@@ -43,6 +44,10 @@ const fail = (msg) => {
   process.exit(1)
 }
 
+// A typo must not pass as a choice: `--private-agent` would leave the agent files committed.
+const unknown = args.filter((arg, i) => !['--apply', '--private-agents', '--name'].includes(arg) && (nameIdx < 0 || i !== nameIdx + 1))
+if (unknown.length) fail(`Unknown argument: ${unknown.join(' ')}\nA name with spaces goes in quotes: --name "My App"`)
+
 // A flag is not a name: `--name --apply` must not name the project `--apply`.
 if (!name || name.startsWith('-')) {
   fail(
@@ -57,6 +62,14 @@ if (['project-starter', 'agent-project-starter'].includes(basename(root).toLower
   fail(
     'This is the starter folder itself, not a copy of it.\n' +
       "Copy or clone it under the project's name, then run this from inside the copy.",
+  )
+}
+
+// Here .git is a file, and the history reset below would put a separate repository in its place.
+if (existsSync(join(root, '_starter')) && statSync(join(root, '.git'), { throwIfNoEntry: false })?.isFile()) {
+  fail(
+    'This is a linked git worktree or a submodule, not a repository of its own.\n' +
+      'Run this in the project folder itself, before any worktree is made from it.',
   )
 }
 
@@ -177,6 +190,9 @@ if (wireHooks && apply) {
   }
 }
 
+const PRIVATE_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.github/copilot-instructions.md', '.claude/']
+// The same files for git's index: .gitignore matches a name with no folder before it at any depth.
+const PRIVATE_PATHS = PRIVATE_FILES.map((f) => (/\/./.test(f) ? f : `:(glob)**/${f}${f.endsWith('/') ? '**' : ''}`))
 // The marker makes a second run a no-op instead of a second block.
 const IGNORE_MARKER = '# agent files: private (bootstrap --private-agents)'
 const IGNORE_BLOCK = [
@@ -187,11 +203,7 @@ const IGNORE_BLOCK = [
   '# docs/, which are committed. Git cannot restore anything below, so back it up',
   '# before something rewrites it; the backup pattern is ignored too, because one',
   '# `git add -A` would otherwise send it to a remote that must never receive it.',
-  'AGENTS.md',
-  'CLAUDE.md',
-  'GEMINI.md',
-  '.github/copilot-instructions.md',
-  '.claude/',
+  ...PRIVATE_FILES,
   '.claude.backup-*/',
   '',
 ].join('\n')
@@ -199,6 +211,20 @@ const gitignorePath = join(root, '.gitignore')
 const gitignoreBody = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : ''
 const alreadyPrivate = gitignoreBody.includes(IGNORE_MARKER)
 if (privateAgents && !alreadyPrivate && apply) writeFileSync(gitignorePath, gitignoreBody + IGNORE_BLOCK)
+
+// .gitignore does nothing for a file git already tracks, as in a repository GitHub made from the template.
+let tracked = 0
+let untrackError = null
+if (privateAgents && hasGit && !resetHistory) {
+  try {
+    tracked = execFileSync('git', ['ls-files', '--', ...PRIVATE_PATHS], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean).length
+    // -f, because this run has just changed AGENTS.md; --cached leaves every file on disk.
+    if (tracked && apply) execFileSync('git', ['rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', ...PRIVATE_PATHS], { cwd: root })
+  } catch (error) {
+    untrackError = error
+    console.error(`  agent files not untracked: ${error.message}`)
+  }
+}
 
 // AGENTS.md slots block the gate; the rest are counted apart, so this number
 // always matches the gate's.
@@ -242,11 +268,18 @@ console.log(
 )
 console.log(
   `  agent files       ${
-    privateAgents
-      ? alreadyPrivate
-        ? 'private (block already in .gitignore)'
-        : `private, .gitignore block appended${verb}`
-      : 'committed (default; --private-agents for a shared team remote)'
+    !privateAgents
+      ? 'committed (default; --private-agents for a shared team remote)'
+      : untrackError
+        ? `NOT private, git may still track them (${gitFailed(untrackError)}): run this again once git works`
+        : `${alreadyPrivate ? 'private (block already in .gitignore)' : `private, .gitignore block appended${verb}`}${
+            tracked
+              ? `; ${tracked} files taken out of git's index${verb}, kept on disk\n` +
+                '      Commit this on the main branch before you fill them in: earlier commits still\n' +
+                '      hold them. Switching to one, or to a branch cut before this commit, overwrites\n' +
+                '      them, and merging or coming back deletes them, so copy them out first.'
+              : ''
+          }`
   }`,
 )
 console.log(

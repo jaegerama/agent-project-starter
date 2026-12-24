@@ -10,6 +10,41 @@ public import of 2026-10-05 is not published.
 
 ## [Unreleased]
 
+Fixes only, from an audit of 0.9.0. An entry that can turn a gate red says so.
+
+### Security
+
+- `tools/bootstrap.mjs --private-agents` called the agent files private while
+  git still tracked them, as in a repository GitHub makes from the template:
+  `.gitignore` does nothing for a tracked file. It now takes them out of git's
+  index and keeps them on disk. Earlier commits still hold them, and switching
+  to one overwrites the files, so the report says when to commit and when to
+  copy them. In a private project set up by an earlier release,
+  `git ls-files AGENTS.md CLAUDE.md GEMINI.md .claude .github/copilot-instructions.md`
+  should print nothing. If it prints files, run `git rm -r --cached` on them and
+  commit, once every developer has a copy: pulling that commit deletes the files
+  from a clone.
+- `tools/adopt.mjs` took a repository git could not read, such as one with
+  another owner, for one that commits its agent files, and wrote tracked files
+  into it. It now refuses, shows git's error and writes nothing.
+
+### Fixed
+
+- `tools/bootstrap.mjs` ignored an argument it did not know: `--name My App`
+  named the project "My", and `--private-agent` left the agent files committed.
+  It also ran in a linked worktree or a submodule, where it made a second
+  repository. It now refuses each of these.
+- `tools/adopt.mjs` stopped at a broken or looping link in `docs/` or
+  `scripts/` after it had written files, with no report. Where one of
+  `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` is a link to another, it wrote the
+  import line into the rules, and where `AGENTS.md` links to a missing file, it
+  wrote that file; it now reports the link. It rewrote its own files on every run
+  where they have CRLF line endings, replaced `.claude/starter-version` without a
+  backup, and called an unchanged older `CLAUDE.md` customised without saying
+  that the starter had changed it.
+- `docs/DEPLOYMENT.md` sent people to `AGENTS.md` for what each server runs and
+  who may deploy, a file they do not have where agent files are private.
+
 ## [0.9.0] - 2026-12-04
 
 A new check, for the readers a project lists, makes this a minor release. It

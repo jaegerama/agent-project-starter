@@ -10,7 +10,7 @@
  * operator profile is never touched. bootstrap deletes it from projects.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, cpSync, readdirSync, statSync, appendFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, cpSync, readdirSync, statSync, appendFileSync, symlinkSync } from 'node:fs'
 import { join, relative, sep, dirname, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -359,12 +359,34 @@ check(
   'refuses a missing name ("--name --apply" once applied, named --apply)',
   node(noName, ['tools/bootstrap.mjs', '--name', '--apply']).status === 1 && existsSync(join(noName, '_starter')),
 )
+// `--name My App` once named the project "My", and a mistyped --private-agents set up the committed mode.
+for (const [what, ...given] of [
+  ['a name with a space and no quotes', '--name', 'My', 'App'],
+  ['a flag it does not know', '--name', 'My App', '--private-agent'],
+]) {
+  const typo = node(noName, ['tools/bootstrap.mjs', ...given, '--apply'])
+  check(`refuses ${what}`, typo.status === 1 && existsSync(join(noName, '_starter')), typo.stdout + typo.stderr)
+}
+// A linked worktree's .git is a file, and the history reset once put a separate repository in a folder made to be removed.
+const linkedFrom = copyStarter('demo-linked')
+const linkedTree = join(linkedFrom, '.claude', 'worktrees', 'setup')
+git(linkedFrom, 'worktree', 'add', '-q', '-b', 'setup', linkedTree)
+const runInTree = () => node(linkedTree, [join(root, 'tools', 'bootstrap.mjs'), '--name', 'Demo App', '--apply'])
+const inTree = runInTree()
+check(
+  'refuses to run in a linked git worktree',
+  inTree.status === 1 && statSync(join(linkedTree, '.git')).isFile() && existsSync(join(linkedTree, '_starter')),
+  inTree.stdout + inTree.stderr,
+)
+rmSync(join(linkedTree, '_starter'), { recursive: true, force: true })
+check('a later run in a linked worktree goes ahead: with _starter/ gone it resets no history', runInTree().status === 0 && statSync(join(linkedTree, '.git')).isFile())
 
 const committed = copyStarter('demo-committed')
 const before = treeHash(committed)
 const dryRun = node(committed, ['tools/bootstrap.mjs', '--name', 'Demo App', '--private-agents'])
 check('dry run changes nothing', treeHash(committed) === before)
 check("the dry run lists the slots of the project's README template, not of the starter's own README", dryRun.stdout.includes('<the install command>'), dryRun.stdout)
+check("private mode, dry run: agent files that go with the starter's history are not reported as tracked", dryRun.stdout.includes('starter history removed') && !dryRun.stdout.includes("git's index"), dryRun.stdout)
 
 out = bootstrap(committed, '--name', 'Demo App', '--apply')
 check('apply exits 0', out.status === 0, out.stderr)
@@ -394,6 +416,7 @@ git(hooksPathOurs, 'config', 'core.hooksPath', '.githooks')
 check('a core.hooksPath already at .githooks is wired, not reported as foreign', bootstrap(hooksPathOurs, '--name', 'Demo App', '--apply').stdout.includes('runs the gate before every push'))
 // Without git, the report once claimed a new repository and a wired hook.
 const noGitCase = 'git not on PATH: exit 0, and the report says git did not run and what to run by hand'
+const noGitPrivateCase = 'git not on PATH, private mode: the report does not call the agent files private'
 if (spawnSync('git', ['--version'], { env: nodeOnly }).error?.code === 'ENOENT') {
   const noGit = copyStarter('demo-no-git')
   rmSync(join(noGit, '.git'), { recursive: true, force: true })
@@ -405,8 +428,11 @@ if (spawnSync('git', ['--version'], { env: nodeOnly }).error?.code === 'ENOENT')
       /^ {2}git hooks +NOT wired \(git is not on PATH\): run git config core\.hooksPath \.githooks, then git add --chmod=\+x \.githooks\/pre-push$/m.test(noGitRun.stdout),
     noGitRun.stdout + noGitRun.stderr,
   )
+  const noGitPrivate = copyStarter('demo-no-git-private')
+  const noGitPrivateRun = spawnSync(process.execPath, ['tools/bootstrap.mjs', '--name', 'Demo App', '--private-agents', '--apply'], { cwd: noGitPrivate, env: nodeOnly, encoding: 'utf8' })
+  check(noGitPrivateCase, /^ {2}agent files +NOT private, .*\(git is not on PATH\): run this again /m.test(noGitPrivateRun.stdout), noGitPrivateRun.stdout + noGitPrivateRun.stderr)
 } else {
-  skip(noGitCase, `git is in node's own folder, ${dirname(process.execPath)}, so no PATH hides it`)
+  for (const c of [noGitCase, noGitPrivateCase]) skip(c, `git is in node's own folder, ${dirname(process.execPath)}, so no PATH hides it`)
 }
 // ARCHITECTURE.md and DEPLOYMENT.md say when they are written, and the report once said otherwise.
 const [, fillAndLater = ''] = out.stdout.split('Fill before application code')
@@ -477,6 +503,36 @@ const ownGuide = copyStarter('demo-own-contributing')
 writeFileSync(join(ownGuide, 'CONTRIBUTING.md'), '# How we work\n')
 node(ownGuide, ['tools/bootstrap.mjs', '--name', 'Demo App', '--private-agents', '--apply'])
 check("private mode: the project's own CONTRIBUTING.md is kept", read(join(ownGuide, 'CONTRIBUTING.md')) === '# How we work\n')
+const download = copyStarter('demo-download')
+rmSync(join(download, '.git'), { recursive: true, force: true })
+out = bootstrap(download, '--name', 'Demo App', '--private-agents')
+check('private mode, dry run before there is a repository: the agent files are reported private', /^ {2}agent files +private, /m.test(out.stdout), out.stdout + out.stderr)
+// .gitignore does nothing for a file git already tracks, as in a repository GitHub made from the template.
+const tracking = freshRepo('demo-tracked-agents')
+// The names .gitignore gets match at any depth, so a nested agent file is private too.
+mkdirSync(join(tracking, 'apps', 'api', '.claude'), { recursive: true })
+for (const f of ['AGENTS.md', '.claude/settings.json']) writeFileSync(join(tracking, 'apps', 'api', f), '{}\n')
+git(tracking, 'add', '-A')
+git(tracking, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Initial commit')
+// git refuses to untrack a file whose staged content is neither in the last commit nor on disk.
+appendFileSync(join(tracking, 'AGENTS.md'), '\nstaged\n')
+git(tracking, 'add', 'AGENTS.md')
+const agentFilesIn = (dir) => git(dir, 'ls-files').stdout.split('\n').filter((f) => /(^|\/)((AGENTS|CLAUDE|GEMINI)\.md$|\.claude\/)|^\.github\/copilot-instructions\.md$/.test(f))
+const trackedBefore = agentFilesIn(tracking).length
+out = bootstrap(tracking, '--name', 'Demo App', '--private-agents')
+check(
+  'private mode, dry run: the agent files git already tracks are counted, and stay tracked',
+  trackedBefore > 0 && agentFilesIn(tracking).length === trackedBefore && new RegExp(`agent files .*\\b${trackedBefore} files\\b.*would be`).test(out.stdout),
+  out.stdout,
+)
+out = bootstrap(tracking, '--name', 'Demo App', '--private-agents', '--apply')
+check(
+  'private mode: git stops tracking the agent files it had, at any depth, and they stay on disk',
+  agentFilesIn(tracking).length === 0 && ['AGENTS.md', '.claude/settings.json', 'apps/api/AGENTS.md'].every((f) => existsSync(join(tracking, f))),
+  `${agentFilesIn(tracking).join(' ')}\n${out.stdout}`,
+)
+// Going back to a commit that holds them overwrites the private copies, and returning deletes them, without a word from git.
+check('and the report says when to commit and when to copy them, because earlier commits still hold them', /Commit this on the main branch before you fill them in: earlier commits still[\s\S]*copy them out/.test(out.stdout), out.stdout)
 
 const later = copyStarter('demo-later')
 rmSync(join(later, '_starter'), { recursive: true, force: true })
@@ -572,6 +628,34 @@ out = adopt(exposed, true)
 check('private repo that does not ignore GEMINI.md: refused, exit 1', out.status === 1 && out.stderr.includes('GEMINI.md'))
 check('the refusal wrote nothing (checked before any write)', treeHash(exposed) === exposedBefore)
 
+const trackedIgnored = makeRepo('tracked-ignored', { '.claude/settings.json': '{}\n' })
+writeFileSync(join(trackedIgnored, '.gitignore'), IGNORE_PRIVATE)
+writeFileSync(join(trackedIgnored, 'AGENTS.md'), '# AGENTS.md\n\nrules\n')
+out = adopt(trackedIgnored, true)
+check('private repo that ignores a path it still tracks: the refusal says how git lets go of it', out.status === 1 && out.stderr.includes('git rm --cached'), out.stderr)
+// With no answer from git, a private repository once read as a committed one, and files its team would push were written.
+const unreadable = makeRepo('unreadable-git', { '.gitignore': IGNORE_PRIVATE, 'AGENTS.md': '# AGENTS.md\n\nrules\n' })
+writeFileSync(join(unreadable, '.git', 'config'), '[core\n')
+const unreadableBefore = treeHash(unreadable)
+out = adopt(unreadable, true)
+check('a repository git cannot read: refused, nothing written', out.status === 1 && out.stderr.includes('git cannot read') && treeHash(unreadable) === unreadableBefore, out.stdout + out.stderr)
+// Here git still answers rev-parse, and fails only when asked what it ignores.
+const halfRead = makeRepo('half-read-git', { '.gitignore': IGNORE_PRIVATE, 'AGENTS.md': '# AGENTS.md\n\nrules\n' })
+git(halfRead, 'config', 'core.bare', 'true')
+const halfReadBefore = treeHash(halfRead)
+out = adopt(halfRead, true)
+check("a repository where git cannot say what it ignores: refused with git's own error, nothing written", out.status === 1 && out.stderr.includes('must be run in a work tree') && treeHash(halfRead) === halfReadBefore, out.stdout + out.stderr)
+// adopt once stopped at a broken link after writing: no report, and its backups not ignored.
+const brokenLinks = makeRepo('broken-links', { '.gitignore': 'x\n', 'AGENTS.md': '# AGENTS.md\n\nrules\n', 'docs/a.md': 'x\n', 'scripts/run.sh': 'x\n' })
+for (const p of ['docs/old', 'scripts/gate-old']) symlinkSync(join(tmp, 'gone'), join(brokenLinks, p), 'junction')
+for (const p of ['docs/loop', 'scripts/gate-loop']) symlinkSync(join(brokenLinks, p), join(brokenLinks, p), 'junction')
+out = adopt(brokenLinks, true)
+check(
+  'broken and looping links under docs/ and scripts/: adopt finishes, reports, and ignores its backups',
+  out.status === 0 && out.stdout.includes('DONE') && read(join(brokenLinks, '.gitignore')).includes('.claude.backup-*/'),
+  out.stdout + out.stderr,
+)
+
 const fresh = makeRepo('fresh', { '.gitignore': 'node_modules/\n', 'README.md': '# fresh\n' })
 out = adopt(fresh, true)
 check('no agent files: AGENTS.md seeded from the template', (read(join(fresh, 'AGENTS.md')) ?? '').includes('## Setup'))
@@ -636,6 +720,50 @@ check(
 const pNone = pointerCase('p-none', null)
 adopt(pNone, true)
 check('no pointer at all: the full pointer is written', read(join(pNone, 'CLAUDE.md')) === read(join(root, 'CLAUDE.md')))
+// Where links are off, as on Windows by default, git checks a link out as a file that holds only its path.
+const pLinkFile = pointerCase('p-link-file', 'AGENTS.md')
+out = adopt(pLinkFile, true)
+check('a CLAUDE.md that links to AGENTS.md, checked out as a file: reported, not written to', read(join(pLinkFile, 'CLAUDE.md')) === 'AGENTS.md' && /CLAUDE\.md +CONFLICT: a link/.test(out.stdout), out.stdout)
+// The other way round, a short file of rules that says AGENTS.md is a link to it reads as a pointer.
+const linkedRules = '# Rules\n\nAGENTS.md is a link to this file.\n\n- Never push to main.\n'
+for (const [i, link] of ['CLAUDE.md', './CLAUDE.md', 'GEMINI.md'].entries()) {
+  const p = link.replace('./', '')
+  const dir = makeRepo(`p-back-link-file-${i}`, { '.gitignore': 'x\n', [p]: linkedRules, 'AGENTS.md': link })
+  out = adopt(dir, true)
+  check(
+    `an AGENTS.md that links to ${link}, checked out as a file: reported, and neither is changed`,
+    read(join(dir, p)) === linkedRules && read(join(dir, 'AGENTS.md')) === link && new RegExp(`${p.replace('.', '\\.')} +CONFLICT: AGENTS\\.md is a link`).test(out.stdout),
+    out.stdout,
+  )
+}
+// A write through a broken link makes the missing file, wherever it is. A junction needs no rights on Windows.
+const pGone = makeRepo('p-gone', { '.gitignore': 'x\n', 'CLAUDE.md': '# CLAUDE.md\n\n- Never push to main.\n' })
+symlinkSync(join(tmp, 'gone-agents'), join(pGone, 'AGENTS.md'), 'junction')
+out = adopt(pGone, true)
+check('an AGENTS.md that links to a missing file: reported, and nothing is written through it', out.status === 0 && !existsSync(join(tmp, 'gone-agents')) && /AGENTS\.md +CONFLICT: a link/.test(out.stdout), out.stdout + out.stderr)
+const linksCase = 'CLAUDE.md, GEMINI.md and AGENTS.md that link to one another: the rules stay as they were (the import line once landed in them)'
+const pLinks = makeRepo('p-links', agentsOnly)
+const pBackLinks = ['CLAUDE.md', 'GEMINI.md'].map((p, i) => [p, makeRepo(`p-back-link-${i}`, { '.gitignore': 'x\n', [p]: linkedRules })])
+let linksMade = true
+try {
+  for (const p of ['CLAUDE.md', 'GEMINI.md']) symlinkSync('AGENTS.md', join(pLinks, p))
+  for (const [p, dir] of pBackLinks) symlinkSync(p, join(dir, 'AGENTS.md'))
+} catch {
+  linksMade = false
+}
+if (linksMade) {
+  out = adopt(pLinks, true)
+  const back = pBackLinks.map(([p, dir]) => [adopt(dir, true).stdout, read(join(dir, p)), p])
+  check(
+    linksCase,
+    read(join(pLinks, 'AGENTS.md')) === agentsOnly['AGENTS.md'] &&
+      /CLAUDE\.md +CONFLICT: a link/.test(out.stdout) &&
+      back.every(([report, body, p]) => body === linkedRules && report.includes('CONFLICT: AGENTS.md is a link to it') && report.includes(p)),
+    read(join(pLinks, 'AGENTS.md')) + out.stdout + back.flat().join('\n'),
+  )
+} else {
+  skip(linksCase, 'this account may not create symbolic links')
+}
 // The gate and adopt must count a 60-line file the same way.
 const pSixty = makeRepo('p-sixty', { '.gitignore': 'x\n', 'CLAUDE.md': sixty })
 check('a 60-line CLAUDE.md is a pointer to adopt as well', /CLAUDE\.md +CONFLICT: a pointer/.test(adopt(pSixty, false).stdout))
@@ -707,6 +835,16 @@ check(
     !readdirSync(seedCurrentCrlf).some((e) => e.startsWith('.claude.backup-adopt-')),
   out.stdout,
 )
+// A Windows checkout once had its owned files rewritten and backed up on every run.
+const crlfPaths = ['CLAUDE.md', '.claude/tools/agent-check.mjs', '.claude/tools/lib/slot.mjs', '.claude/tools/lib/pointer.mjs', '.claude/hooks/guard-slots.mjs']
+const ownedCrlf = makeRepo('owned-crlf', { ...agentsOnly, ...Object.fromEntries(crlfPaths.map((p) => [p, read(join(root, p)).replace(/\n/g, '\r\n')])) })
+out = adopt(ownedCrlf, true)
+check(
+  'owned files and CLAUDE.md with CRLF line endings are current: not rewritten, no backup',
+  crlfPaths.every((p) => read(join(ownedCrlf, p)).includes('\r\n') && new RegExp(`^ {2}${p.replace(/[.]/g, '\\.')} +current$`, 'm').test(out.stdout)) &&
+    !readdirSync(ownedCrlf).some((e) => e.startsWith('.claude.backup-adopt-')),
+  out.stdout,
+)
 const customHunter = `${oldHunter}\nProject note: also check the queue workers.\n`
 const seedCustom = makeRepo('seed-custom', { ...agentsOnly, [hunterPath]: customHunter })
 adopt(seedCustom, true)
@@ -755,6 +893,8 @@ check(
 )
 adoptFrom(src, v1, '--apply', '--allow-unreleased')
 check('--allow-unreleased: the tag plus the commit that changed an owned file', versionIn(v1) === `v9.9.9+${sha}\n`, versionIn(v1))
+const v1Backups = readdirSync(v1).filter((e) => e.startsWith('.claude.backup-adopt-')).map((e) => read(join(v1, e, '.claude', 'starter-version')))
+check('the version file is backed up before a new release replaces it, like every file adopt replaces', v1Backups.includes('v9.9.9\n'), v1Backups.join())
 commitIn(src, '_starter/HANDOFF.md', '\nA note.\n')
 check(
   'a commit to a file adopt does not copy leaves the version alone',
@@ -775,13 +915,19 @@ git(srcSeeds, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'wip', '--allow-emp
 git(srcSeeds, 'tag', 'v9.9.9')
 const ladderPath = '.claude/rules/review-severity.md'
 commitIn(srcSeeds, ladderPath, '\n- A new CRITICAL shape.\n')
+commitIn(srcSeeds, 'CLAUDE.md', '\nA new note.\n')
 git(srcSeeds, 'tag', 'v9.9.10')
-const keptSeeds = makeRepo('v-kept-seeds', { ...agentsOnly, [ladderPath]: '# our ladder\n', [hunterPath]: '# our hunter\n', '.claude/starter-version': 'v9.9.9\n' })
+const keptSeeds = makeRepo('v-kept-seeds', { ...agentsOnly, 'CLAUDE.md': custom, [ladderPath]: '# our ladder\n', [hunterPath]: '# our hunter\n', '.claude/starter-version': 'v9.9.9\n' })
 out = adoptFrom(srcSeeds, keptSeeds, '--apply')
 check(
   'a kept seed the starter changed after the recorded release: the report gives the diff to read',
   out.stdout.includes(`customised, kept, though the starter changed it after v9.9.9: git diff v9.9.9 -- ${ladderPath}`) && read(join(keptSeeds, ladderPath)) === '# our ladder\n',
   out.stdout + out.stderr,
+)
+check(
+  'a kept CLAUDE.md the starter changed after that release: the report gives the diff too',
+  /^ {2}CLAUDE\.md +pointer, kept: it imports AGENTS\.md, though the starter changed it after v9\.9\.9: git diff v9\.9\.9 -- CLAUDE\.md$/m.test(out.stdout) && read(join(keptSeeds, 'CLAUDE.md')) === custom,
+  out.stdout,
 )
 check('a kept seed the starter left alone since that release: kept, nothing more', /silent-failure-hunter\.md +customised, kept$/m.test(out.stdout), out.stdout)
 const unknownRelease = makeRepo('v-unknown-release', { ...agentsOnly, [ladderPath]: '# our ladder\n', '.claude/starter-version': 'v8.8.8\n' })

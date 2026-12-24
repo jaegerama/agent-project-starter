@@ -24,7 +24,8 @@
  * because a new project carries it through setup.
  *
  * Where git ignores AGENTS.md, agent files are private (a team remote): adopt
- * writes only ignored files and seeds no tracked ones.
+ * writes only ignored files and seeds no tracked ones. It refuses a repository
+ * git cannot read, because it could not tell which of the two it is.
  *
  * A project receives releases only: adopt refuses a starter whose files differ
  * from its latest release tag (--allow-unreleased), or have uncommitted changes
@@ -33,9 +34,9 @@
  * The report says when no gate in the project runs agent-check.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, copyFileSync, realpathSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, lstatSync, copyFileSync, realpathSync } from 'node:fs'
 import { join, resolve, dirname, basename, relative, sep } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { slotsOf } from '../.claude/tools/lib/slot.mjs'
 import { lineCount, isPointer, importsAgents, geminiImportsAgents } from '../.claude/tools/lib/pointer.mjs'
 
@@ -62,7 +63,16 @@ if (!existsSync(join(starter, '_starter'))) {
   fail('Run this from the starter itself (the folder that still has _starter/).\nA bootstrapped project is not a source to adopt from.')
 }
 const target = resolve(into)
-if (!existsSync(target) || !statSync(target).isDirectory()) fail(`Not a directory: ${target}`)
+// null for a broken link, and for a link loop, on which statSync throws whatever its options.
+const stat = (p) => {
+  try {
+    return statSync(p)
+  } catch {
+    return null
+  }
+}
+const isDir = (p) => stat(p)?.isDirectory() ?? false
+if (!isDir(target)) fail(`Not a directory: ${target}`)
 // One folder has many spellings: another case on Windows and macOS, a link, a short name.
 const folder = (p) => (process.platform === 'win32' ? realpathSync.native(p).toLowerCase() : realpathSync.native(p))
 if (folder(target) === folder(starter)) fail('The target is the starter itself.')
@@ -129,18 +139,24 @@ const actions = []
 const note = (path, what) => actions.push([path, what])
 const tag = apply ? '' : ' (would)'
 
-const gitOk = (gitArgs) => {
-  try {
-    execFileSync('git', gitArgs, { cwd: target, stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
 // Only the target's own repository counts: a parent's .gitignore must not judge it.
-const isGitRepo = existsSync(join(target, '.git')) && gitOk(['rev-parse', '--is-inside-work-tree'])
-const ignored = (p) => isGitRepo && gitOk(['check-ignore', '-q', p])
+const isGitRepo = existsSync(join(target, '.git'))
+// Asked only before the first write, so the refusal can say that nothing was written.
+const ignored = (p) => {
+  if (!isGitRepo) return false
+  const { status, error, stderr } = spawnSync('git', ['check-ignore', '-q', p], { cwd: target, encoding: 'utf8' })
+  // 0 is ignored and 1 is not. With no answer a private repository would pass for a committed one, and its team would get the files.
+  if (status !== 0 && status !== 1) {
+    fail(
+      `Refused, nothing written. ${target} has a .git that git cannot read,\n` +
+        `so adopt cannot tell whether its agent files are private:\n\n` +
+        `  ${error?.code === 'ENOENT' ? 'git is not on PATH' : String(error?.message ?? stderr).trim().split('\n')[0]}`,
+    )
+  }
+  return status === 0
+}
 const privateMode = ignored('AGENTS.md')
+const backupsIgnored = ignored(`.claude.backup-adopt-${stamp}/probe`)
 
 const backup = (p) => {
   if (!apply || !existsSync(join(target, p))) return
@@ -166,7 +182,7 @@ if (privateMode) {
       `Refused, nothing written. ${target} is a private-agents repository (git ignores AGENTS.md),\n` +
         `but git does NOT ignore these paths adopt would write:\n\n  ${exposed.join('\n  ')}\n\n` +
         `Add them to its .gitignore first. Written as they are, the next \`git add -A\` would send them\n` +
-        `to the team remote.`,
+        `to the team remote. A path git already tracks also needs \`git rm --cached <path>\`.`,
     )
   }
 }
@@ -176,14 +192,19 @@ const write = (p, body) => {
   mkdirSync(dirname(join(target, p)), { recursive: true })
   writeFileSync(join(target, p), body)
 }
-const same = (p) => read(starter, p) === read(target, p)
+// Line endings do not count: a Windows checkout may hold CRLF.
+const lf = (s) => s.replace(/\r\n/g, '\n')
+const sameText = (p) => {
+  const [a, b] = [read(starter, src(p)), read(target, p)]
+  return a !== null && b !== null && lf(a) === lf(b)
+}
 
 // Owned files: copied, and overwritten when different.
 for (const p of OWNED) {
   if (!existsSync(join(target, p))) {
     write(p, read(starter, p))
     note(p, `added${tag}`)
-  } else if (same(p)) {
+  } else if (sameText(p)) {
     note(p, 'current')
   } else {
     backup(p)
@@ -199,6 +220,7 @@ if (version === null) {
 } else {
   if (was === version) note(VERSION_FILE, `current: ${version}`)
   else {
+    backup(VERSION_FILE)
     write(VERSION_FILE, `${version}\n`)
     note(VERSION_FILE, `${was === null ? 'added' : `updated from ${was}`}${tag}: ${version}`)
   }
@@ -208,13 +230,20 @@ if (version === null) {
 const withImport = (body, line) =>
   /^\uFEFF?#[^\n]*\n/.test(body) ? body.replace(/^(\uFEFF?#[^\n]*\n)/, `$1\n${line}\n`) : `${line}\n\n${body}`
 
-// A seeded file that still equals one of the starter's own earlier copies was never
-// customised, so a fix to it may reach the project. Line endings do not count.
-const lf = (s) => s.replace(/\r\n/g, '\n')
-const sameText = (p) => {
-  const [a, b] = [read(starter, src(p)), read(target, p)]
-  return a !== null && b !== null && lf(a) === lf(b)
+// Writing to a link changes the file behind it. Where links are off, as on Windows by default,
+// git checks one out as a file that holds only the path.
+const isLink = (p) => lstatSync(join(target, p), { throwIfNoEntry: false })?.isSymbolicLink() || /^[\w./-]*(?:AGENTS|CLAUDE|GEMINI)\.md\s*$/.test(read(target, p) ?? '')
+// Why a pointer gets no import line, or null.
+const linkConflict = (p) => {
+  if (isLink(p)) return 'CONFLICT: a link, and adopt does not write through one. Make it a file that imports AGENTS.md; nothing changed'
+  const [rules, body] = [read(target, 'AGENTS.md'), read(target, p)]
+  if (!isLink('AGENTS.md') || rules === null || (rules !== body && resolve(target, rules.trim()) !== join(target, p))) return null
+  // The rules are in this file, and an import line would make it import itself.
+  return 'CONFLICT: AGENTS.md is a link to it. Make AGENTS.md the file, and this one a pointer; nothing changed'
 }
+
+// A seeded file that still equals one of the starter's own earlier copies was never
+// customised, so a fix to it may reach the project.
 const gitShow = (commit, p) => {
   try {
     return execFileSync('git', ['show', `${commit}:${p}`], { cwd: starter, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
@@ -235,7 +264,7 @@ const refreshSeed = (p) => {
   write(p, read(starter, src(p)))
   note(p, `updated${tag}: the starter's own earlier copy, never customised; old copy backed up`)
 }
-// A kept seed gets none of the starter's later changes to it, so the report names the diff to read.
+// A kept file gets none of the starter's later changes to it, so the report names the diff to read.
 const since = /^v\d+\.\d+\.\d+$/.test(was ?? '') && gitIn(starter, ['rev-parse', '--verify', '--quiet', `${was}^{commit}`]) !== null ? was : null
 const kept = (p, what) => {
   // Up to 0.7.0 the templates lived at the root, so an older release holds them there.
@@ -250,7 +279,10 @@ const kept = (p, what) => {
 const seeded = new Set()
 for (const p of SEEDED_PRIVATE) {
   const body = read(target, p)
-  if (body === null) {
+  const conflict = p === 'GEMINI.md' && linkConflict(p)
+  if (conflict) {
+    note(p, conflict)
+  } else if (body === null) {
     write(p, read(starter, p))
     seeded.add(p)
     note(p, `seeded${tag}`)
@@ -282,14 +314,12 @@ for (const p of SEEDED_TRACKED) {
 
 // HANDOFF.md may live at the root or anywhere under docs/.
 const findHandoff = (dir, depth = 0) => {
-  if (!existsSync(dir) || depth > 3) return null
+  if (depth > 3 || !isDir(dir)) return null
   for (const e of readdirSync(dir)) {
     const full = join(dir, e)
     if (e === 'HANDOFF.md') return full
-    if (statSync(full).isDirectory()) {
-      const hit = findHandoff(full, depth + 1)
-      if (hit) return hit
-    }
+    const hit = findHandoff(full, depth + 1)
+    if (hit) return hit
   }
   return null
 }
@@ -305,7 +335,14 @@ const claude = read(target, 'CLAUDE.md')
 let agents = read(target, 'AGENTS.md')
 const pointer = read(starter, 'CLAUDE.md')
 
-if (agents === null && claude !== null && !isPointer(claude)) {
+const claudeConflict = linkConflict('CLAUDE.md')
+
+if (claudeConflict) {
+  note('CLAUDE.md', claudeConflict)
+} else if (agents === null && isLink('AGENTS.md')) {
+  // Writing to it would make that file, wherever the link leads.
+  note('AGENTS.md', 'CONFLICT: a link to a file that is not there; nothing changed')
+} else if (agents === null && claude !== null && !isPointer(claude)) {
   backup('CLAUDE.md')
   // Only the title changes, and a leading BOM must not stop the rename.
   const moved = claude.replace(/^(\uFEFF?)# CLAUDE\.md\b/, '$1# AGENTS.md')
@@ -336,12 +373,12 @@ if (agents === null && claude !== null && !isPointer(claude)) {
 } else if (claude === null) {
   write('CLAUDE.md', pointer)
   note('CLAUDE.md', `pointer added${tag}`)
-} else if (claude === pointer) {
+} else if (lf(claude) === lf(pointer)) {
   note('CLAUDE.md', 'current')
 } else if (importsAgents(claude)) {
   // The starter owns only the import line. The rest lists the project's own
   // commands and agents, and overwriting it would erase them.
-  note('CLAUDE.md', 'customised pointer, kept: it imports AGENTS.md')
+  kept('CLAUDE.md', 'pointer, kept: it imports AGENTS.md')
 } else {
   backup('CLAUDE.md')
   write('CLAUDE.md', withImport(claude, '@AGENTS.md'))
@@ -415,9 +452,9 @@ if (settings !== undefined) {
 const AGENT_CHECK = 'node .claude/tools/agent-check.mjs'
 const afterThisRun = (p) => read(target, p) ?? (seeded.has(p) ? read(starter, p) : null)
 const scriptsDir = join(target, 'scripts')
-const gateScripts = existsSync(scriptsDir)
+const gateScripts = isDir(scriptsDir)
   ? readdirSync(scriptsDir)
-      .filter((f) => /gate/i.test(f) && statSync(join(scriptsDir, f)).isFile())
+      .filter((f) => /gate/i.test(f) && stat(join(scriptsDir, f))?.isFile())
       .map((f) => `scripts/${f}`)
   : []
 const gateFiles = ['CONTRIBUTING.md', '.claude/commands/gate.md', 'package.json', 'composer.json', 'Makefile', 'GNUmakefile', 'makefile', ...gateScripts]
@@ -428,7 +465,7 @@ if (![agents, ...gateFiles.map(afterThisRun)].some((body) => body?.includes(AGEN
 // adopt writes backups, so the target ignores them before a `git add -A` commits one.
 if (!isGitRepo) {
   note('.gitignore', 'not a git repository: initialise one and ignore .claude.backup-*/ before the first commit')
-} else if (!ignored(`.claude.backup-adopt-${stamp}/probe`)) {
+} else if (!backupsIgnored) {
   const gi = read(target, '.gitignore') ?? ''
   const sepLine = gi === '' || gi.endsWith('\n') ? '' : '\n'
   write('.gitignore', `${gi}${sepLine}\n# backups written by tools/adopt.mjs from the starter\n.claude.backup-*/\n`)

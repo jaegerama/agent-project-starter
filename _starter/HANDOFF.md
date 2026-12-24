@@ -326,6 +326,22 @@ Status per 2026-12-04.
   of a `name` in its frontmatter; a self-test case could dismantle a clone
   kept in a folder of another name; and `AGENTS.md` promised an adopted
   project a pre-push gate that adopt never installs.
+- 2026-12-04: release 0.9.0, tagged `v0.9.0`: a minor release, for the new
+  reader check, with fixes to the tools and corrected documents. Before the
+  push, Windows 11, Node 24.13.1: 233 passed in Git Bash, and 232 passed with
+  1 skipped, a bash-only case, in PowerShell; 17 mutations of the tool fixes
+  and 5 of the last fixes caught exactly. CI run 47368752933 on the release
+  commit: 5 of 5 jobs green, the new PowerShell job on Windows included. The
+  tag's push ran the release workflow (run 47370091596), which published
+  GitHub Release v0.9.0.
+- 2026-12-04: adopt brought every project that uses the starter to 0.9.0, dry
+  run first. It updated agent-check and the slot library, and the hunter
+  agent and `tools/gate.mjs` where a project had never changed them, and it
+  named the kept seeds the starter changed since v0.8.2 for each project's
+  session to review. agent-check passed 4 of 4 in each, a second dry run
+  found nothing left to change, and no project's git status changed.
+  Observed the same day: once the hunter's file named it, Claude Code listed
+  the agent in the session that made the change.
 
 ## Decisions taken
 
@@ -405,13 +421,21 @@ Status per 2026-12-04.
   project. The failed-read check runs only the readers a project lists, since
   no file name or code pattern finds one in every stack. It looks for the
   failure line each reader declares, not for a non-zero exit, which a command
-  that never started gives too; exit 126, 127 or 9009, a shell's sign that
-  the command could not start, fails on its own. `node tools/docs-drift.mjs`
+  that never started gives too. A shell's sign that the command could not
+  start fails on its own: exit 126 or 127 from sh, and from cmd.exe exit 1
+  with the line it prints for a missing command. `node tools/docs-drift.mjs`
   left the allow list because it now runs those commands through a shell,
   the reason `node tools/gate.mjs` never joined it. Not applied: a mandatory
-  third-party skill in `_starter/operator-profile.md`, for the reasons the
-  fourth update's skill list was not, and an install line that has the agent
-  fetch the skill's repository and follow it.
+  third-party skill, i-have-adhd (github.com/ayghri/i-have-adhd), in
+  `_starter/operator-profile.md`, for the reasons the fourth update's skill
+  list was not, and an install line that has the agent fetch the skill's
+  repository and follow it. Asked again on 2026-12-07, as one line in that
+  file naming the skill, its repository and an install command pointing at
+  the repository's `AGENTS.md`: still not applied. That file is the example
+  any owner may start from, not one owner's profile, so a skill it names
+  would be a rule for owners who never chose it. The install command would
+  also have the agent fetch and follow another repository's file, which
+  `AGENTS.md` §2.1 rules out.
 - In a private-agents project, `CONTRIBUTING.md` carries the gate and the
   commit rules only (2026-10-08): the gate and CI hold the mechanical part,
   and the security rules and the Definition of Done stay with the agents in

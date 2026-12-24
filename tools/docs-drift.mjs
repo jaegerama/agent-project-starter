@@ -33,24 +33,27 @@ const SKIP = (reason) => ({ skipped: reason })
 // A package manager's own subcommands are not scripts: `pnpm lint` runs one,
 // `pnpm install` is pnpm itself. npm runs a script only through `run`, or as `npm test`.
 const BUILTIN = {
-  pnpm: 'add audit bin config create dedupe deploy dlx doctor env exec fetch i import init install link list ls outdated pack patch prune publish rebuild remove rm root setup store unlink up update upgrade why',
-  yarn: 'add audit bin cache config constraints create dlx exec explain info init install link npm pack patch plugin rebuild remove set unlink up upgrade version why workspace workspaces',
-  composer: 'archive audit browse bump check-platform-reqs clear-cache config create-project depends diagnose dump-autoload exec fund global help init install licenses list outdated prohibits reinstall remove require search self-update show status suggests update validate why why-not',
+  pnpm: 'add approve-builds audit bin c cache cat-file cat-index config create dedupe deploy dlx doctor env exec fetch find-hash get help i ignored-builds import init install install-test it la licenses link list ll ln ls m multi outdated pack patch patch-commit patch-remove prune publish rb rebuild recursive remove rm root self-update set setup store t un uni unlink up update upgrade why',
+  yarn: 'add audit autoclean bin cache config constraints create dedupe dlx exec explain global import info init install licenses link list login logout node npm outdated owner pack patch patch-commit plugin policies prune publish python rebuild remove self-update set tag tasks team unlink unplug up upgrade upgrade-interactive version versions why workspace workspaces',
+  composer: 'archive audit browse bump cc check-platform-reqs clear-cache clearcache config create-project depends diagnose dump-autoload dumpautoload exec fund global help home i info init install licenses list outdated policy prohibits r reinstall remove repo repository require rm search self-update selfupdate show status suggests u uninstall update upgrade validate why why-not',
 }
-const builtin = Object.fromEntries(Object.entries(BUILTIN).map(([tool, words]) => [tool, new Set(words.split(' '))]))
+// `run` is one too: an option after it, as in `pnpm run --if-present build`, hides the script's name.
+const builtin = Object.fromEntries(Object.entries(BUILTIN).map(([tool, words]) => [tool, new Set(['run', 'run-script', ...words.split(' ')])]))
 
 // Commands are read from code only, fenced or inline: in prose, "pnpm or yarn" is not a command.
 const codeIn = (md) => [...md.matchAll(/```[^\n]*\n([\s\S]*?)```|`([^`\n]+)`/g)].map((m) => m[1] ?? m[2]).join('\n')
 const scriptsInvoked = (md) =>
-  [...codeIn(md).matchAll(/\b(npm|pnpm|yarn|composer)\s+(run(?:-script)?\s+)?([a-z][a-z0-9:_-]*)/g)].flatMap(([, tool, run, name]) => {
-    if (run) return [name]
-    if (tool === 'npm') return name === 'test' || name === 't' ? ['test'] : []
-    return builtin[tool].has(name) ? [] : [name]
+  [...codeIn(md).matchAll(/\b(npm|pnpm|yarn|composer)[ \t]+(run(?:-script)?[ \t]+)?([a-z][a-z0-9:_-]*)/g)].flatMap(([, tool, run, name]) => {
+    if (run) return [{ tool, run, name }]
+    if (tool === 'npm') return name === 'test' || name === 't' ? [{ tool, name: 'test' }] : []
+    return builtin[tool].has(name) ? [] : [{ tool, name }]
   })
+// yarn, and pnpm without `run`, also start an installed dependency's binary by its name, as in `pnpm tsc`.
+const isBinary = ({ tool, run, name }) => (tool === 'yarn' || (tool === 'pnpm' && !run)) && existsSync(join(root, 'node_modules', '.bin', name))
 
-// `make <target>` past flags and VAR=value; -C and -f point at another makefile, so those are skipped.
+// `make <target>` past flags, their numbers and VAR=value; -C and -f point at another makefile, so those are skipped.
 const makeInvoked = (md) =>
-  [...codeIn(md).matchAll(/\bmake((?:[ \t]+(?:-\S+|\S+=\S*))*)[ \t]+([A-Za-z0-9][\w.-]*)/g)]
+  [...codeIn(md).matchAll(/\bmake((?:[ \t]+(?:-\S+|\S+=\S*|\d+))*)[ \t]+([A-Za-z_][\w.-]*)/g)]
     .filter(([, flags]) => !/[ \t]-[Cf]/.test(flags))
     .map(([, , target]) => target)
 // Rule targets start a line; `VAR := x` and `VAR ::= x` assign, and .PHONY and patterns are not targets.
@@ -60,12 +63,35 @@ const makeTargets = (makefile) =>
       .flatMap(([, names]) => names.trim().split(/\s+/))
       .filter((t) => !t.startsWith('.') && !/[%$]/.test(t)),
   )
+// The makefile with the text of each file it includes. An include that names a variable or a pattern stays as a line.
+// A .env defines no target, and a sandbox may refuse to open it.
+const withIncludes = (makefile, seen = new Set()) =>
+  makefile.replace(/^ *[-s]?include[ \t]+(.*)$/gm, (_, names) =>
+    names
+      .trim()
+      .split(/\s+/)
+      .map((f) => {
+        if (/[$*?[\\]/.test(f)) return `include ${f}`
+        if (seen.has(f) || /(^|\/)\.env/.test(f)) return ''
+        seen.add(f)
+        return withIncludes(read(f) ?? '', seen)
+      })
+      .join('\n'),
+  )
 
-// The first fenced block under the first heading that names the gate, one command per entry.
+// The block tools/gate.mjs runs: the first fenced one in the section whose heading names the gate.
+const gateBlock = (md) => {
+  for (const heading of md.matchAll(/^(#{2,4}) .*\bgate\b.*$/gim)) {
+    const rest = md.slice(heading.index + heading[0].length)
+    const end = rest.search(new RegExp(`^#{1,${heading[1].length}} `, 'm'))
+    const fence = rest.match(/```[^\n]*\n([\s\S]*?)```/)
+    if (fence && (end < 0 || fence.index < end)) return fence[1]
+  }
+  return null
+}
+// One command per entry.
 const gateCommands = (md) => {
-  const at = md ? md.search(/^#{2,4} .*\bgate\b/im) : -1
-  if (at < 0) return null
-  const block = md.slice(at).match(/```[^\n]*\n([\s\S]*?)```/)?.[1]
+  const block = gateBlock(md ?? '')
   if (!block) return null
   return block
     .split(/&&|;|\n/)
@@ -152,15 +178,22 @@ const CHECKS = [
         ...(npm ? Object.keys(JSON.parse(npm).scripts ?? {}) : []),
         ...(composer ? Object.keys(JSON.parse(composer).scripts ?? {}) : []),
       ])
-      const missing = [...new Set(scriptsInvoked(doc))].filter((s) => !declared.has(s))
-      const targets = makefile ? makeTargets(makefile) : new Set()
-      const missingTargets = [...new Set(makeInvoked(doc))].filter((t) => !targets.has(t))
+      const invoked = scriptsInvoked(doc)
+      const missing = [...new Set(invoked.filter((s) => !declared.has(s.name) && !isBinary(s)).map((s) => s.name))]
+      const rules = withIncludes(makefile ?? '')
+      const targets = makeTargets(rules)
+      const made = makeInvoked(doc)
+      // An include that was not followed may define a target the rest lacks.
+      const missingTargets = /^include /m.test(rules) ? [] : [...new Set(made)].filter((t) => !targets.has(t))
       const problems = [
         missing.length && `scripts the manifest does not define: ${missing.join(', ')}`,
         missingTargets.length && `make targets the Makefile does not define: ${missingTargets.join(', ')}`,
       ].filter(Boolean)
 
-      return problems.length === 0 ? null : `the gate runs ${problems.join(', and ')}`
+      if (problems.length) return `the gate runs ${problems.join(', and ')}`
+      // A gate of npx and node lines gives nothing to look up, and that is not a pass.
+      const found = invoked.length + made.filter((t) => targets.has(t)).length
+      return found ? null : SKIP('the gate has no package script and no make target this check can look up: adapt it to the commands the gate runs')
     },
   },
 

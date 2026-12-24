@@ -58,15 +58,22 @@ const main = () => {
   if (!filePath) return 0
 
   // The session cwd moves with every `cd`; the project root does not.
-  const root = process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd()
-  const agents = join(root, 'AGENTS.md')
-  if (!existsSync(agents)) return 0
+  const project = process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd()
+  // Resolved before comparing, so `docs/../src/app.ts` is judged as `src/app.ts`.
+  const file = resolve(payload.cwd || project, filePath)
+  // A worktree is a project of its own inside .claude/, a setup folder. Its .git marks
+  // the root, which may lie more than one folder deep.
+  const inWorktrees = relative(project, file).split(sep).join('/').match(/^\.claude\/worktrees\/(.+)\//)
+  const parents = (inWorktrees?.[1].split('/') ?? []).map((_, i, names) => join(project, '.claude', 'worktrees', ...names.slice(0, i + 1)))
+  const root = parents.find((dir) => existsSync(join(dir, '.git'))) ?? parents[0] ?? project
+  // Private agent files are not in a worktree, so there the main folder's AGENTS.md decides.
+  const agents = [root, project].map((dir) => join(dir, 'AGENTS.md')).find((p) => existsSync(p))
+  if (!agents) return 0
 
   const slots = slotsOf(readFileSync(agents, 'utf8'))
   if (slots.length === 0) return 0
 
-  // Resolved before comparing, so `docs/../src/app.ts` is judged as `src/app.ts`.
-  const rel = relative(root, resolve(payload.cwd || root, filePath))
+  const rel = relative(root, file)
   // Outside the project tree, or on another drive: not this hook's business.
   if (rel.startsWith('..') || isAbsolute(rel)) return 0
   if (allowed(rel)) return 0

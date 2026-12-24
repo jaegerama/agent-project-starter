@@ -172,8 +172,9 @@ keep their names.
   most one story is in WIP, and nothing past Epic 0 starts before Epic 0 is
   DONE.
 - **Setup is done** when `AGENTS.md` has no heading that starts `## Setup`.
-- **The gates**: every command of the `CONTRIBUTING.md` gate is also in the
-  `AGENTS.md` gate, where both have one.
+- **The gate** is the first fenced block inside a section whose heading, of
+  level 2 to 4, has the word "gate". Every command of the `CONTRIBUTING.md`
+  gate is also in the `AGENTS.md` gate, where both have one.
 - **A reader** in `READERS` passes when it prints its `reports` line for the
   source it cannot read. It fails when it could not start (sh exits 126 or
   127; cmd.exe exits 1 and prints its line for a missing command) or is still

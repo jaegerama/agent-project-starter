@@ -4,20 +4,22 @@ The template for projects is `_starter/templates/HANDOFF.md`. This file is the
 starter's own state. It lives in `_starter/`, so bootstrap deletes it from
 every copy along with the rest of the starter's documentation.
 
-Status per 2026-12-04.
+Status per 2026-12-25.
 
 ---
 
 ## Next Immediate Steps
 
-1. **G4: a release used through a full cycle** in every project without a
+1. **Release the fixes of 2026-12-25** when the owner asks: a patch, by the
+   release steps in `_starter/README.md`.
+2. **G4: a release used through a full cycle** in every project without a
    breaking fix or a HIGH finding. Done when every project has closed at least
    one piece of work on that release, committed with its gate green
    (agent-check included), and no session recorded the hook, agent-check,
    docs-drift or adopt blocking or passing wrongly. Checked at the dry run of
-   the release after it. It counts from 0.9.0: the review before that
-   release found HIGH findings that 0.8.0 to 0.8.2 shipped with (recorded
-   under Done), as 0.7.0 and 0.5.0 had before them.
+   the release after it. It counts from the patch in step 1: the audit of
+   2026-12-25 found HIGH findings that 0.9.0 shipped with (recorded under
+   Done), as 0.8.0 to 0.8.2, 0.7.0 and 0.5.0 had before it.
 
 ## Done
 
@@ -342,6 +344,24 @@ Status per 2026-12-04.
   found nothing left to change, and no project's git status changed.
   Observed the same day: once the hunter's file named it, Claude Code listed
   the agent in the session that made the change.
+- 2026-12-25: an audit of 0.9.0, every tool and every document, for fixes
+  only. Three findings were HIGH: `bootstrap --private-agents` called agent
+  files private that git still tracked; a gate section with no code block of
+  its own ran the next block in the file on every push; and a push from a
+  linked worktree let a test in the gate commit to the project's own branch.
+  The changelog holds the rest. Three reviews by an agent that had not written
+  the fixes found twenty more defects before the commits. The four HIGH ones
+  were all in the new slot rule: once a slot may wrap, a `<` and a `>` lines
+  apart look like a pair, and each exception for that hid a real slot. The rule
+  now asks more of a `>` the further it is from its `<`. Each finding was
+  reproduced before it was fixed, except the `.env` deny rules, which rest on
+  the path patterns in the Claude Code documentation. The self-test now pushes
+  its fixture to a path and not to `origin`, which in a copy bootstrap failed
+  to reset is still the starter's own remote. Of 321 cases, on Windows 11 with
+  Node 24.13.1: 320 passed, 0 failed, 1 skipped in Git Bash, and 319 passed, 0
+  failed, 2 skipped in PowerShell. Ubuntu in WSL, Node 24.15.0: 317 passed, 0
+  failed, 4 skipped. No case was skipped on all three. 122 mutations caught
+  exactly.
 
 ## Decisions taken
 
@@ -447,6 +467,13 @@ Status per 2026-12-04.
   does not run on native Windows. H7: nothing ties a commit to its changelog
   entry, because entries are not keyed to commits and such a check would be
   noise; the maintenance steps put the entry first.
+- The audit of 2026-12-25 left these as limits, because each needs a parser or
+  an option that costs more than the case it covers: docs-drift judges
+  `cd web && npm run build` against the root manifest; the slot check does not
+  see `**TBD**` or `TBD, see Q3` in a table cell, and takes `<input disabled>`
+  for a slot; `bootstrap --private-agents` cannot take a file out of earlier
+  commits, so its report warns instead; and bootstrap and adopt set no timeout
+  on their own git calls.
 - Whether Antigravity loads `AGENTS.md` natively or through the `GEMINI.md`
   import needs no further test: adopt gives every old pointer the import, so
   it loads either way, and the tested session loaded it once with both present.

@@ -27,9 +27,40 @@ Fixes only, from an audit of 0.9.0. An entry that can turn a gate red says so.
 - `tools/adopt.mjs` took a repository git could not read, such as one with
   another owner, for one that commits its agent files, and wrote tracked files
   into it. It now refuses, shows git's error and writes nothing.
+- `.claude/settings.json` denied reading `.env` only in the folder a session
+  starts in, not `backend/.env`. adopt keeps a project's settings, so replace
+  `Read(./.env)` and `Read(./.env.*)` there with `Read(**/.env)` and
+  `Read(**/.env.*)`.
 
 ### Fixed
 
+- `tools/gate.mjs` and docs-drift took the first code block anywhere after the
+  gate's heading. A gate section with no block of its own ran the next one in
+  the file, a deploy script for example, on every push. Only a block inside
+  that section counts now, so a gate written in a later section turns red until
+  it moves under its heading.
+- Pushing from a linked worktree let a test in the gate change the project's
+  own repository: git sets `GIT_DIR` for the hook, so a test that made a
+  temporary repository committed to the project's branch instead.
+  `tools/gate.mjs` no longer passes on the variables that name a repository.
+- The slot check missed a slot over 120 characters, one that wraps onto the
+  next line, `<?>`, and `TBD` before a full stop, after a bold label or as a
+  list item, so a gate can turn red on one of these. In fenced or inline code a
+  slot still ends on its line. It no longer counts `<200 ms and >80%`, an arrow,
+  a redirect such as `<in.sql >out.log`, `<Link href={route}>` or a PHP tag. A
+  `>` after a space is now a comparison, as a `<` before a space always was, so
+  a slot with a space before its `>`, or a number right after it, is no longer
+  found.
+- The slot hook let application code through in a worktree under
+  `.claude/worktrees/`, because `.claude/` is a setup folder.
+- docs-drift called commands missing that exist: a package manager alone in its
+  code span took the next word as a script, and so did `pnpm run --if-present`,
+  `pnpm tsc` for an installed binary, `make -j 4 test`, a target from an
+  included makefile, and subcommands such as `pnpm licenses` and `yarn dedupe`.
+  A gate with no script or target this check can look up, such as one of `npx`
+  lines or `pnpm -r lint`, was passed as compared; it is now skipped, which
+  turns a gate red once setup is done and no other check compares a document
+  with code.
 - `tools/bootstrap.mjs` ignored an argument it did not know: `--name My App`
   named the project "My", and `--private-agent` left the agent files committed.
   It also ran in a linked worktree or a submodule, where it made a second

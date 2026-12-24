@@ -109,9 +109,51 @@ const slotCases = [
   ['<my-widget>', false],
   ['<main id="content">', false],
   ['<img alt="">', false],
-  ['p95 < 200 ms and the error rate > 0', false],
+  ['p95 < 200 ms, as shown under Settings>Alerts', false],
+  ['p95 <200 ms and coverage >80%', false],
+  ['Keep p95 <200 ms on the list page and\ncoverage >80% everywhere.', false],
+  ['Small uploads (<half the quota) go straight to storage, larger ones (>half) in chunks.', false],
+  ['The target is <200 ms on the list page, and p99>500 ms is an incident.', false],
+  // far from its `<`, a `>` glued to what follows is an operator
+  ['The target is <200 ms on the list page, and\np99>=500 ms is an incident.', false],
+  ['An API call answers in <200 ms; the alert is set under\nSettings>Alerts.', false],
+  [`An API call answers in <200 ms${', as the load balancer measures it'.repeat(4)}; the alert is under Settings>Alerts.`, false],
+  ['Hosting stays **<$20** a month, and the owner gets an alert at\n**>$25**.', false],
+  ['Load it:\n\n    psql app <db/schema.sql\n    npm test 2>/dev/null', false],
+  ['- Retention: <30 days or 90 days>.', true],
+  ['- Retention: <30 days, or 90 days where the\n  law asks for it, see DATA-2>.', true],
+  // arrows, on one line and across two
+  ['Uploads <5 MB pass unchanged.\nLarger ones go web -> worker.', false],
+  ['The rules live in app/Domain <- here, and\npublic/storage -> ../storage.', false],
+  ['a <b and c => d', false],
+  ['app/Domain <- the rules live here, as shown under Settings>Rules', false],
+  ['Sync runs app <-> server, as shown under Settings>Sync', false],
+  ['- Branches: <feature -> develop -> main; who merges is open, see GIT-2>.', true],
+  ['p95 <= 200 ms, as shown under Settings>Alerts', false],
+  ['<Link href={route}>', false],
+  ['cat <<EOF > .npmrc', false],
+  ['<?php echo $total; ?>', false],
+  ['<!DOCTYPE html>', false],
   ['<a link to the design, or none>', true],
   ['<e.g. PORT=3000, or none>', true],
+  ['- Callback: <the path, for example /cb?state={state}>', true],
+  ['- <e.g. PORT={port}, or none>', true],
+  ['- Database: <?which database>', true],
+  ['<<the project name>>', true],
+  ['The code is in app/Http/<the model>Controller.php.', true],
+  ['Turn it on with `<the variable for the nightly job>=1`.', true],
+  // a slot answered in part outgrows any length limit, and wraps like the prose around it
+  [`| Production | <${'the web server is not chosen yet, '.repeat(6)}see OPS-3> | |`, true],
+  ['- Branches: <`main` and one branch per story; whether a pull\n  request needs a review is open, see GIT-2>.', true],
+  // in code it ends on its line, because there `<` also redirects and points
+  ['```bash\ndiff <(git ls-files docs) <(ls docs)\nnpm test 2> errors.log\n```', false],
+  ['1. Load it:\n\n   ~~~bash\n   psql app <db/schema.sql\n   npm test 2> errors.log\n   ~~~', false],
+  ['1. ```bash\n   psql app <db/schema.sql\n   npm test 2> errors.log\n   ```', false],
+  ['Load it with `psql app <db/schema.sql >load.log`, and wait until the\nprompt ">" is back.', false],
+  ['Files <1 MB open at once, and the `>` key opens the next.', false],
+  ['Load it with `psql app <db/schema.sql 2>&1`.', false],
+  ['```\n<the directory tree: app/ -> pages, lib/ -> shared code>\n```', true],
+  ['```\nls\n```\n<what it is, who\nuses it>\n```\nls\n```', true],
   // HTML comments, such as the block markers an installer appends to AGENTS.md
   ['<!-- notes:start -->', false],
   ['text <!-- a note --> more', false],
@@ -128,6 +170,14 @@ const slotCases = [
   ['| Tests | <TBD> |', true],
   ['- Production: TODO', true],
   ['| Runtime | ? |', true],
+  ['| Runtime | <?> | |', true],
+  ['- Branches: TBD.', true],
+  ['1. **Never scan:** TBD', true],
+  ['2. TBD', true],
+  ['- [ ] <>', true],
+  // a list of statuses, and "and so on"
+  ['- TODO', false],
+  ['- ...', false],
   ['| `docs/TODO.md` | stories |', false],
   ['Status: `TODO` · `WIP`', false],
   ['| Deploy | - |', false],
@@ -135,6 +185,11 @@ const slotCases = [
 for (const [text, want] of slotCases) {
   check(`${want ? 'slot    ' : 'no slot '} ${JSON.stringify(text)}`, slotsOf(text).length > 0 === want)
 }
+// Without an end, one stray `<` would take everything up to the next `>` as a slot.
+const nextBlocks = ['\n\n', '\r\n\r\n', '\n- ', '\n  * ', '\n2. ', '\n| ', '\n> ', '\n## ', '\n```\n', '\n~~~\n']
+const openEnded = nextBlocks.filter((b) => slotsOf(`if a <b then${b}c> d`).length > 0)
+check('a stray < ends with its paragraph, list item, table row, quote, heading or at a code block', openEnded.length === 0, JSON.stringify(openEnded))
+check('a wrapped slot is listed on one line', slotsOf('- Branches: <one branch\r\n  per story>.').join() === '<one branch per story>', slotsOf('- Branches: <one branch\r\n  per story>.').join())
 check('three empty slots on three lines count as three', slotsOf('| a | <> |\n| b | <> |\n<>\n').length === 3)
 const template = read(join(root, 'AGENTS.md'))
 const templateSlots = slotsOf(template)
@@ -143,16 +198,14 @@ check(
   templateSlots.some((s) => s.startsWith('<> at line')) && templateSlots.includes('<PROJECT NAME>'),
   `found: ${templateSlots.length}`,
 )
-// SLOT stops at a newline, so a template slot that wraps would never be counted.
 const templateFiles = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'DESIGN.md', ...readdirSync(join(root, '_starter', 'templates')).map((f) => `_starter/templates/${f}`), ...readdirSync(join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)]
-const wrapped = templateFiles.flatMap((f) =>
-  read(join(root, f))
-    .split('\n')
-    .map((l, i) => [l.replace(SLOT_PATTERN, '').replace(/<>/g, ''), `${f}:${i + 1}`])
-    .filter(([rest]) => rest.lastIndexOf('<') !== -1 && !rest.slice(rest.lastIndexOf('<')).includes('>'))
-    .map(([, at]) => at),
-)
-check('no slot in any template wraps onto a second line', wrapped.length === 0, wrapped.join(' '))
+// A placeholder the pattern misses is never listed and never blocks: two template slots over its old length limit were not.
+const uncounted = templateFiles.flatMap((f) => {
+  const body = read(join(root, f))
+  const counted = slotsOf(body)
+  return [...body.matchAll(/<(?!!--)[^<>]*\s[^<>]*>/g)].map(([t]) => t.replace(/\s+/g, ' ')).filter((t) => !counted.includes(t)).map((t) => `${f} ${t}`)
+})
+check('every placeholder of more than one word in the templates is one the slot check counts', uncounted.length === 0, uncounted.join('\n'))
 // A one-word placeholder reads as an HTML tag or a custom element, so the slot check skips it: `Branches: <model>` once passed as filled.
 const NOT_PLACEHOLDERS = ['AGENTS.md <slot>', 'docs/ARCHITECTURE.md <slug>', 'docs/TODO.md <epic>', 'docs/TODO.md <n>']
 const oneWord = templateFiles
@@ -205,10 +258,29 @@ check(
   'without CLAUDE_PROJECT_DIR the payload cwd is the root',
   runHook({ project: root, cwd: docsDir, input: write(join(root, 'src', 'app.ts'), root), env: {} }) === 2,
 )
+// In a worktree session CLAUDE_PROJECT_DIR stays the main checkout, and the worktree lies inside .claude/, a setup folder.
+const wtHost = join(tmp, 'worktree-host')
+cpSync(join(root, '.claude'), join(wtHost, '.claude'), { recursive: true })
+cpSync(join(root, 'AGENTS.md'), join(wtHost, 'AGENTS.md'))
+const wtPath = '.claude/worktrees/story'
+check('application code in a worktree under .claude/worktrees/ is blocked', hook(wtHost, `${wtPath}/src/app.ts`) === 2)
+check('a setup file in that worktree is allowed', hook(wtHost, `${wtPath}/docs/BRIEF.md`) === 0)
+mkdirSync(join(wtHost, wtPath), { recursive: true })
+writeFileSync(join(wtHost, wtPath, 'AGENTS.md'), '# AGENTS.md\n\nrules\n')
+check('a worktree is judged by its own AGENTS.md where it has one', hook(wtHost, `${wtPath}/src/app.ts`) === 0)
+// `git worktree add .claude/worktrees/feat/login` puts the root one folder deeper, where its .git file is.
+const wtNested = '.claude/worktrees/feat/login'
+mkdirSync(join(wtHost, wtNested), { recursive: true })
+writeFileSync(join(wtHost, wtNested, '.git'), 'gitdir: ../../../../.git/worktrees/login\n')
+check(
+  'a worktree in a deeper folder: its setup files are allowed, its application code is blocked',
+  hook(wtHost, `${wtNested}/AGENTS.md`) === 0 && hook(wtHost, `${wtNested}/src/app.ts`) === 2,
+)
 const settingsCommand = hookCommands(read(join(root, '.claude/settings.json'))).join()
 check('settings.json starts the hook from $CLAUDE_PROJECT_DIR', settingsCommand === HOOK_CMD, settingsCommand)
 const deny = JSON.parse(read(join(root, '.claude/settings.json'))).permissions?.deny ?? []
-const wantDeny = ['Read(./.env)', 'Read(./.env.*)', 'Read(~/.ssh/id_*)', 'Bash(git push --force:*)', 'Bash(git push -f:*)', 'Bash(git clean:*)']
+// ./.env covers the session's own folder only, and a monorepo keeps its secrets one level down.
+const wantDeny = ['Read(**/.env)', 'Read(**/.env.*)', 'Read(~/.ssh/id_*)', 'Bash(git push --force:*)', 'Bash(git push -f:*)', 'Bash(git clean:*)']
 check('settings.json denies secrets, home credentials, force pushes and git clean', wantDeny.every((r) => deny.includes(r)), wantDeny.filter((r) => !deny.includes(r)).join(' '))
 // Without a tools line a subagent gets every tool, Bash included.
 const hunterLine = read(join(root, '.claude/agents/silent-failure-hunter.md')).match(/^tools:(.*)$/m)
@@ -1010,12 +1082,31 @@ const scripts = (...names) => JSON.stringify({ scripts: Object.fromEntries(names
 // pnpm install, yarn run and composer install are not scripts named install or run.
 check(
   'package-manager subcommands are not scripts',
-  gateIs({ 'package.json': scripts('build', 'lint', 'test'), 'AGENTS.md': fence('pnpm install', 'pnpm run build', 'yarn run lint', 'pnpm test', 'npm ci', 'composer install') }, 'd-builtins').startsWith('ok'),
+  gateIs({ 'package.json': scripts('build', 'lint', 'test'), 'AGENTS.md': fence('pnpm install', 'pnpm run build', 'yarn run lint', 'pnpm test', 'npm ci', 'composer install', 'pnpm licenses list', 'yarn dedupe --check', 'yarn node build.mjs', 'composer dumpautoload') }, 'd-builtins').startsWith('ok'),
 )
 check('a gate script the manifest lacks -> red', gateIs({ 'package.json': scripts('lint'), 'AGENTS.md': fence('npm run typecheck') }, 'd-missing').startsWith('FAIL'))
 check('npm test with no test script -> red (it once passed)', gateIs({ 'package.json': scripts('lint'), 'AGENTS.md': fence('npm test') }, 'd-npmtest').startsWith('FAIL'))
 check('a composer custom script is checked', gateIs({ 'composer.json': scripts('analyse'), 'AGENTS.md': fence('composer analyse', 'composer stan') }, 'd-composer').startsWith('FAIL'))
-check('prose is not a command ("pnpm or yarn")', gateIs({ 'package.json': scripts('lint'), 'AGENTS.md': 'We use pnpm or yarn workspaces.\n' }, 'd-prose').startsWith('ok'))
+check('prose is not a command ("pnpm or yarn")', gateIs({ 'package.json': scripts('lint'), 'AGENTS.md': `We use pnpm or yarn workspaces.\n\n${fence('pnpm lint')}` }, 'd-prose').startsWith('ok'))
+// The stack table once read as `pnpm vitest`, and a bare `yarn` above `yarn lint` as `yarn yarn`.
+check(
+  'a package manager alone in its code span or on its line does not take the next word as a script',
+  gateIs({ 'package.json': scripts('lint'), 'AGENTS.md': `| Manager | \`pnpm\` |\n| Tests | \`vitest\` |\n\n${fence('yarn', 'yarn lint', 'npm run', 'npx eslint .')}` }, 'd-lines').startsWith('ok'),
+)
+check('an option between run and the script: run is not taken for the script', gateIs({ 'package.json': scripts('lint'), 'AGENTS.md': fence('pnpm run --if-present build', 'pnpm lint') }, 'd-run-option').startsWith('ok'))
+const withTsc = (...cmds) => ({ 'package.json': scripts('lint'), 'node_modules/.bin/tsc': '', 'AGENTS.md': fence(...cmds) })
+check("pnpm and yarn run an installed dependency's binary by its name: not a missing script", gateIs(withTsc('pnpm tsc --noEmit', 'yarn tsc', 'yarn run tsc'), 'd-binary').startsWith('ok'))
+check(
+  'npm run and pnpm run take scripts only, so the binary does not stand in for one',
+  gateIs(withTsc('npm run tsc'), 'd-binary-npm').startsWith('FAIL') && gateIs(withTsc('pnpm run tsc'), 'd-binary-pnpm').startsWith('FAIL'),
+)
+// A gate of npx and node lines once passed as compared, although nothing was.
+const nothing = driftRun('d-nothing', { 'package.json': scripts('lint'), 'AGENTS.md': fence('npm ci', 'npx eslint .', 'node --test', 'pnpm -r test', 'npm run -w web lint', 'make -C api test') })
+check(
+  'a gate with no script and no target the check can look up: SKIP, and red once setup is done',
+  nothing.status === 1 && lineWith(nothing.stdout + nothing.stderr, 'runs commands that actually exist').startsWith('SKIP'),
+  nothing.stdout + nothing.stderr,
+)
 // A Makefile alone is a manifest: Go, Python, Rust and C gates often run through make.
 const makefile = 'VAR := 1\nCFLAGS ::= -O2\n.PHONY: test lint\ntest:\n\tgo test ./...\nlint: vet\n\tgolangci-lint run\nvet:\n\tgo vet ./...\n'
 check(
@@ -1026,9 +1117,25 @@ check('a make target the Makefile lacks -> red', gateIs({ Makefile: makefile, 'A
 check('a make variable is not a target', gateIs({ Makefile: makefile, 'AGENTS.md': fence('make VAR', 'make CFLAGS') }, 'm-var').startsWith('FAIL'))
 check(
   'make -C and -f point at another makefile, so they are not judged',
-  gateIs({ Makefile: makefile, 'AGENTS.md': fence('make -C sub build', 'make -f other.mk deploy') }, 'm-elsewhere').startsWith('ok'),
+  gateIs({ Makefile: makefile, 'AGENTS.md': fence('make test', 'make -C sub build', 'make -f other.mk deploy') }, 'm-elsewhere').startsWith('ok'),
 )
 check('"make" alone on a line does not take the next line as its target', gateIs({ Makefile: makefile, 'AGENTS.md': fence('make', 'make test') }, 'm-bare').startsWith('ok'))
+check(
+  'make -j 4 test: the number belongs to -j, and test is the target',
+  gateIs({ Makefile: makefile, 'AGENTS.md': fence('make -j 4', 'make -j 4 test') }, 'm-jobs').startsWith('ok') && gateIs({ Makefile: makefile, 'AGENTS.md': fence('make -j 4 build') }, 'm-jobs-missing').startsWith('FAIL'),
+)
+const including = `include mk/*.mk\n${makefile}`
+check(
+  'a Makefile that includes another: a target it lacks may be there, so it is not called missing',
+  gateIs({ Makefile: including, 'AGENTS.md': fence('make test', 'make build') }, 'm-include').startsWith('ok') && gateIs({ Makefile: including, 'AGENTS.md': fence('make build') }, 'm-include-only').startsWith('SKIP'),
+)
+
+// `-include .env` is common, and once hid every missing target. The .env is a folder here, so a check that opened it would crash.
+const mkFiles = { Makefile: `-include .env\ninclude mk/a.mk mk/gone.mk\n${makefile}`, 'mk/a.mk': 'include mk/b.mk mk/a.mk\n', 'mk/b.mk': 'build:\n\tgo build ./...\n', '.env/keep': '' }
+check(
+  'a target is looked up in the files the Makefile includes, and called missing where none of them defines it',
+  gateIs({ ...mkFiles, 'AGENTS.md': fence('make build') }, 'm-included').startsWith('ok') && /does not define: deploy$/m.test(driftIn('m-included-missing', { ...mkFiles, 'AGENTS.md': fence('make build', 'make deploy') })),
+)
 
 // Private agents: people run the CONTRIBUTING.md gate, agents the AGENTS.md one.
 const gates = (people, agents) => ({ 'CONTRIBUTING.md': '## The gate\n\n' + fence(people), 'AGENTS.md': '### The gate: all green\n\n' + fence(agents) })
@@ -1036,6 +1143,10 @@ const peopleGate = (files, name) => lineWith(driftIn(name, files), 'CONTRIBUTING
 check("the people's gate inside the agents' gate -> green", peopleGate(gates('npm test', 'npm test && node .claude/tools/agent-check.mjs'), 'c-ok').startsWith('ok'))
 const lacking = driftIn('c-lacks', gates('npm run lint && npm test', 'npm test'))
 check("a people's gate command the agents' gate lacks -> red, and named", lineWith(lacking, 'CONTRIBUTING.md gate is also in').startsWith('FAIL') && lacking.includes('lacks npm run lint'))
+check(
+  "a later section's code block is not the people's gate -> SKIP, not a missing command",
+  peopleGate({ ...gates('npm test', 'npm test'), 'CONTRIBUTING.md': `## The gate\n\nRun the tests.\n\n## Deploy\n\n${fence('./deploy.sh')}` }, 'c-later').startsWith('SKIP'),
+)
 check('no CONTRIBUTING.md -> SKIP', peopleGate({ 'AGENTS.md': '### The gate\n\n' + fence('npm test') }, 'c-none').startsWith('SKIP'))
 check(
   "the templates' own gates -> SKIP while they are slots, not red during setup",
@@ -1065,6 +1176,19 @@ gr = gateRun('g-slot', { 'AGENTS.md': read(join(root, 'AGENTS.md')) })
 check("the template's gate is still a slot: refused, exit 1", gr.run.status === 1 && gr.run.stderr.includes('still a slot'))
 gr = gateRun('g-none', { 'AGENTS.md': '# AGENTS.md\n\nno gate here\n' })
 check('no gate block: refused, exit 1', gr.run.status === 1)
+// A gate section with no block of its own once ran the next block in the file, whatever it held.
+gr = gateRun('g-later', { 'AGENTS.md': `## The gate\n\nRun the tests.\n\n${gateDoc('## Deploy', mark('deployed'))}` })
+check("a later section's code block is not the gate: refused, and never run", gr.run.status === 1 && !existsSync(join(gr.dir, 'deployed')), gr.run.stdout)
+gr = gateRun('g-second', { 'AGENTS.md': `## Who owns the gate\n\nThe team.\n\n${gateDoc('## The gate', '# lint first', mark('right'))}` })
+check('a heading that names the gate but holds no block does not hide the one that does', gr.run.status === 0 && existsSync(join(gr.dir, 'right')), gr.run.stderr)
+gr = gateRun('g-deeper', { 'AGENTS.md': `## The gate\n\n${gateDoc('### In this order', mark('deeper'))}` })
+check('a block under a deeper heading is still in the gate section', gr.run.status === 0 && existsSync(join(gr.dir, 'deeper')), gr.run.stderr)
+// git sets GIT_DIR for a hook in a linked worktree, and a test that made its own repository then committed into the project's.
+gr = gateRun('g-git-dir', { 'AGENTS.md': gateDoc('### The gate: all green', 'node -e "process.exit(process.env.GIT_DIR ? 1 : 0)"') }, { env: { ...process.env, GIT_DIR: join(tmp, 'elsewhere') } })
+check('the commands of the gate do not inherit the GIT_DIR git sets for a hook', gr.run.status === 0, gr.run.stderr)
+// A container may pass safe.directory this way, and without it git refuses a repository of another owner.
+gr = gateRun('g-git-config', { 'AGENTS.md': gateDoc('### The gate: all green', 'git config --get gate.demo') }, { env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'gate.demo', GIT_CONFIG_VALUE_0: 'kept' } })
+check('git settings passed in the environment still reach the commands of the gate', gr.run.status === 0 && gr.run.stdout.includes('kept'), gr.run.stdout + gr.run.stderr)
 // A shell that cannot start leaves no exit code; the gate once reported "exit 1" and hid why.
 const noShellCase = 'a shell that cannot start: the gate says why, not only an exit code'
 if (process.platform === 'win32') {
@@ -1074,20 +1198,20 @@ if (process.platform === 'win32') {
   skip(noShellCase, 'outside Windows the gate runs /bin/sh, which no PATH can hide')
 }
 
-// A real push through the hook bootstrap wires, to a local bare remote.
+// A real push through the hook bootstrap wires, to a local bare repository. It is named by path: a copy that
+// bootstrap failed to reset still has the starter's own origin, and the fixture would go there.
 const pushing = copyStarter('demo-push')
 bootstrap(pushing, '--name', 'Demo App', '--apply')
 const pushRemote = join(tmp, 'push-remote.git')
 git(tmp, 'init', '-q', '--bare', pushRemote)
 git(pushing, 'add', '-A')
 git(pushing, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture')
-git(pushing, 'remote', 'add', 'origin', pushRemote)
-const redPush = git(pushing, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
+const redPush = git(pushing, 'push', '-q', pushRemote, 'HEAD:refs/heads/main')
 check('a push while the gate is red is refused, and nothing reaches the remote', redPush.status !== 0 && git(pushRemote, 'branch', '--list').stdout.trim() === '')
 const agentsFile = join(pushing, 'AGENTS.md')
 writeFileSync(agentsFile, read(agentsFile).replace('<the commands above, in the order they must run, as one block>', () => 'node -e "process.exit(0)"'))
 git(pushing, '-c', 'commit.gpgsign=false', 'commit', '-qam', 'a green gate')
-const greenPush = git(pushing, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
+const greenPush = git(pushing, 'push', '-q', pushRemote, 'HEAD:refs/heads/main')
 check('once the gate is green, the same push goes through', greenPush.status === 0 && git(pushRemote, 'branch', '--list').stdout.includes('main'), greenPush.stderr)
 
 const story = (status, id) => `### [${status}] ${id} title\n`
@@ -1119,8 +1243,8 @@ const readerFiles = {
   'source.json': '[]',
   'hides.mjs': "import { readFileSync } from 'node:fs'\nlet alerts = []\ntry { alerts = JSON.parse(readFileSync(process.env.SOURCE ?? 'source.json', 'utf8')) } catch {}\nconsole.log(`${alerts.length} alerts`)\n",
   'reports.mjs': "import { readFileSync } from 'node:fs'\ntry { readFileSync(process.env.SOURCE ?? 'source.json'); console.log('0 alerts') } catch { console.error('cannot read the source'); process.exit(2) }\n",
-  // Marks its start, and leaves a second file only if it outlives the timeout that should stop it.
-  'waits.mjs': "import { writeFileSync } from 'node:fs'\nwriteFileSync('started', '')\nsetTimeout(() => writeFileSync('survived', ''), 2500)\n",
+  // Leaves its process id, and runs far past the timeout that should stop it.
+  'waits.mjs': "import { writeFileSync } from 'node:fs'\nwriteFileSync('started', String(process.pid))\nsetTimeout(() => {}, 60_000)\n",
 }
 const withReader = (entry, timeout = 60_000) => ({
   ...readerFiles,
@@ -1142,16 +1266,26 @@ check('a reader that exits non-zero without its failure line -> red: the command
 ro = readersIn('r-missing', "{ run: 'no-such-reader', reports: /no-such-reader/ }")
 check('a reader that could not start -> red, even when the shell prints its failure line', readerIs(ro).startsWith('FAIL') && ro.includes('did not start'), ro)
 // A compound command keeps the shell between docs-drift and the reader on every OS.
-ro = readersIn('r-waits', `{ run: 'node waits.mjs && echo done', ${broken} }`, 1500)
-check('a reader still running at the timeout -> red, and says so', readerIs(ro).startsWith('FAIL') && ro.includes('did not finish within 1.5 s'), ro)
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000)
+ro = readersIn('r-waits', `{ run: 'node waits.mjs && echo done', ${broken} }`, 3000)
+check('a reader still running at the timeout -> red, and says so', readerIs(ro).startsWith('FAIL') && ro.includes('did not finish within 3 s'), ro)
 // A reader not yet started when the timeout came would prove nothing about stopping it.
-const started = existsSync(join(tmp, 'r-waits', 'started'))
+const readerPid = Number(read(join(tmp, 'r-waits', 'started')))
+const readerRuns = () => {
+  try {
+    return readerPid > 0 && process.kill(readerPid, 0)
+  } catch {
+    return false
+  }
+}
+// A stopped process may stay listed for a moment, longer on a busy machine.
+for (let i = 0; i < 100 && readerRuns(); i += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+const outlived = readerRuns()
 check(
   'the timeout stops the reader itself, not only its shell',
-  started && !existsSync(join(tmp, 'r-waits', 'survived')),
-  started ? 'the reader outlived the timeout' : 'the reader had not started within 1.5 s: the machine may be too busy',
+  readerPid > 0 && !outlived,
+  outlived ? 'the reader outlived the timeout' : 'the reader had not started within 3 s: the machine may be too busy',
 )
+if (outlived) process.kill(readerPid)
 check(
   'setup done and only a reader ran -> red: a reader compares no document with code',
   driftRun('n-reader', { ...withReader(`{ run: 'node reports.mjs', ${broken} }`), 'AGENTS.md': '# AGENTS.md\n\nrules\n' }).status === 1,

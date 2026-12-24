@@ -10,7 +10,11 @@ public import of 2026-10-05 is not published.
 
 ## [Unreleased]
 
-Fixes only, from an audit of 0.9.0. An entry that can turn a gate red says so.
+## [0.9.1] - 2026-12-25
+
+Fixes only, from an audit of 0.9.0. An entry that can turn a gate red says so,
+and two entries under Security ask for a step by hand in a project that already
+exists.
 
 ### Security
 
@@ -514,7 +518,8 @@ The first public release.
   The denies hold in `bypassPermissions` mode, but do not stop an interpreter.
 - Agents never install, update or fetch a skill; the owner installs skills.
 
-[Unreleased]: https://github.com/jaegerama/agent-project-starter/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/jaegerama/agent-project-starter/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/jaegerama/agent-project-starter/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/jaegerama/agent-project-starter/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/jaegerama/agent-project-starter/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/jaegerama/agent-project-starter/compare/v0.8.0...v0.8.1

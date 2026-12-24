@@ -10,16 +10,16 @@ Status per 2026-12-25.
 
 ## Next Immediate Steps
 
-1. **Release the fixes of 2026-12-25** when the owner asks: a patch, by the
-   release steps in `_starter/README.md`.
+1. **Bring every project to 0.9.1** with adopt from the tagged release, dry run
+   first, and take the two steps by hand its changelog names under Security.
 2. **G4: a release used through a full cycle** in every project without a
    breaking fix or a HIGH finding. Done when every project has closed at least
    one piece of work on that release, committed with its gate green
    (agent-check included), and no session recorded the hook, agent-check,
    docs-drift or adopt blocking or passing wrongly. Checked at the dry run of
-   the release after it. It counts from the patch in step 1: the audit of
-   2026-12-25 found HIGH findings that 0.9.0 shipped with (recorded under
-   Done), as 0.8.0 to 0.8.2, 0.7.0 and 0.5.0 had before it.
+   the release after it. It counts from 0.9.1: the audit of 2026-12-25 found
+   HIGH findings that 0.9.0 shipped with (recorded under Done), as 0.8.0 to
+   0.8.2, 0.7.0 and 0.5.0 had before it.
 
 ## Done
 

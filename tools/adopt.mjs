@@ -441,10 +441,11 @@ if (settings !== undefined) {
   if (changed) {
     backup(settingsPath)
     write(settingsPath, JSON.stringify(base, null, 2) + '\n')
-    note(settingsPath, `${settings === null ? 'created' : 'updated'}${tag}`)
-  } else {
-    note(settingsPath, 'current')
   }
+  if (settings === null) note(settingsPath, `created${tag}`)
+  else if (changed) kept(settingsPath, `hook updated${tag}, rest kept`)
+  else if (sameText(settingsPath)) note(settingsPath, 'current')
+  else kept(settingsPath, 'project-owned, kept')
 }
 
 // agent-check guards nothing unless a gate runs it; a private repository cannot

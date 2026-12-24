@@ -357,10 +357,12 @@ Status per 2026-12-25.
   reproduced before it was fixed, except the `.env` deny rules, which rest on
   the path patterns in the Claude Code documentation. The self-test now pushes
   its fixture to a path and not to `origin`, which in a copy bootstrap failed
-  to reset is still the starter's own remote. Of 321 cases, on Windows 11 with
-  Node 24.13.1: 320 passed, 0 failed, 1 skipped in Git Bash, and 319 passed, 0
-  failed, 2 skipped in PowerShell. Ubuntu in WSL, Node 24.15.0: 317 passed, 0
-  failed, 4 skipped. No case was skipped on all three. 122 mutations caught
+  to reset is still the starter's own remote. The dry run into every project
+  before the release found one more: adopt called a settings file current that
+  still had the old `.env` patterns. Of 324 cases, on Windows 11 with Node
+  24.13.1: 323 passed, 0 failed, 1 skipped in Git Bash, and 322 passed, 0
+  failed, 2 skipped in PowerShell. Ubuntu in WSL, Node 24.15.0: 320 passed, 0
+  failed, 4 skipped. No case was skipped on all three. 125 mutations caught
   exactly.
 
 ## Decisions taken

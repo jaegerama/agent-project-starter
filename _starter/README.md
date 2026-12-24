@@ -211,9 +211,9 @@ keep their names.
    repository git cannot read, because it cannot tell the mode of one.
 6. It never wires the slot hook while `AGENTS.md` has slots, because there
    the hook would block the running session's work.
-7. It names every seeded file, and a `CLAUDE.md`, that it keeps although the
-   starter changed it after the release in `.claude/starter-version`, with the
-   `git diff` that shows the change.
+7. It names every seeded file, and a `CLAUDE.md` or `.claude/settings.json`,
+   that it keeps although the starter changed it after the release in
+   `.claude/starter-version`, with the `git diff` that shows the change.
 
 ### How the version moves, from 1.0.0
 

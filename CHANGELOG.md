@@ -70,9 +70,10 @@ Fixes only, from an audit of 0.9.0. An entry that can turn a gate red says so.
   `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` is a link to another, it wrote the
   import line into the rules, and where `AGENTS.md` links to a missing file, it
   wrote that file; it now reports the link. It rewrote its own files on every run
-  where they have CRLF line endings, replaced `.claude/starter-version` without a
-  backup, and called an unchanged older `CLAUDE.md` customised without saying
-  that the starter had changed it.
+  where they have CRLF line endings, and replaced `.claude/starter-version`
+  without a backup. Where the starter had changed them since, it called an
+  unchanged older `CLAUDE.md` customised and a project's own
+  `.claude/settings.json` current; the report now names the change.
 - `docs/DEPLOYMENT.md` sent people to `AGENTS.md` for what each server runs and
   who may deploy, a file they do not have where agent files are private.
 

@@ -988,8 +988,9 @@ git(srcSeeds, 'tag', 'v9.9.9')
 const ladderPath = '.claude/rules/review-severity.md'
 commitIn(srcSeeds, ladderPath, '\n- A new CRITICAL shape.\n')
 commitIn(srcSeeds, 'CLAUDE.md', '\nA new note.\n')
+commitIn(srcSeeds, '.claude/settings.json', '\n')
 git(srcSeeds, 'tag', 'v9.9.10')
-const keptSeeds = makeRepo('v-kept-seeds', { ...agentsOnly, 'CLAUDE.md': custom, [ladderPath]: '# our ladder\n', [hunterPath]: '# our hunter\n', '.claude/starter-version': 'v9.9.9\n' })
+const keptSeeds = makeRepo('v-kept-seeds', { ...agentsOnly, 'CLAUDE.md': custom, [ladderPath]: '# our ladder\n', [hunterPath]: '# our hunter\n', '.claude/settings.json': hookEntry(HOOK_CMD), '.claude/starter-version': 'v9.9.9\n' })
 out = adoptFrom(srcSeeds, keptSeeds, '--apply')
 check(
   'a kept seed the starter changed after the recorded release: the report gives the diff to read',
@@ -1001,6 +1002,19 @@ check(
   /^ {2}CLAUDE\.md +pointer, kept: it imports AGENTS\.md, though the starter changed it after v9\.9\.9: git diff v9\.9\.9 -- CLAUDE\.md$/m.test(out.stdout) && read(join(keptSeeds, 'CLAUDE.md')) === custom,
   out.stdout,
 )
+const settingsLine = (stdout) => /^ {2}\.claude\/settings\.json +(.*)$/m.exec(stdout)?.[1]
+const settingsDiff = 'though the starter changed it after v9.9.9: git diff v9.9.9 -- .claude/settings.json'
+check(
+  'kept settings the starter changed after that release: the report gives the diff, not "current"',
+  settingsLine(out.stdout) === `project-owned, kept, ${settingsDiff}` && read(join(keptSeeds, '.claude/settings.json')) === hookEntry(HOOK_CMD),
+  out.stdout,
+)
+const settingsReport = (name, body) =>
+  settingsLine(adoptFrom(srcSeeds, makeRepo(name, { ...agentsOnly, '.claude/settings.json': body, '.claude/starter-version': 'v9.9.9\n' })).stdout)
+const oldHookReport = settingsReport('v-old-hook', hookEntry('node .claude/hooks/guard-slots.mjs'))
+check('settings that only get the current hook command: the report gives the diff for the rest', oldHookReport === `hook updated (would), rest kept, ${settingsDiff}`, oldHookReport)
+const sameReport = settingsReport('v-same-settings', read(join(srcSeeds, '.claude/settings.json')))
+check("settings identical to the starter's: current, whatever release is recorded", sameReport === 'current', sameReport)
 check('a kept seed the starter left alone since that release: kept, nothing more', /silent-failure-hunter\.md +customised, kept$/m.test(out.stdout), out.stdout)
 const unknownRelease = makeRepo('v-unknown-release', { ...agentsOnly, [ladderPath]: '# our ladder\n', '.claude/starter-version': 'v8.8.8\n' })
 out = adoptFrom(srcSeeds, unknownRelease)
